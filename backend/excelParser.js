@@ -17,6 +17,7 @@ const XLSX = require('xlsx');
  *   - Palada (codes: 16, 398)
  *   - Ghee Biscuit (codes: 462, 1479)
  *   - Condensed Milk (code: 5107)
+ *   - Skimmed Milk Powder (code: 165, subgrp: 73 - Surplus)
  *   - Other (codes: 317, 314, 1339 and extensible)
  */
 
@@ -44,14 +45,15 @@ export function parseMBSReport(buffer, productMasterMap) {
 
   const productGroups = {
     milk: createGroupObj('L'),
-    curd: createGroupObj('L'),
-    ghee: createGroupObj('L'),
+    curd: createGroupObj('Kg'),
+    ghee: createGroupObj('Kg'),
     butter: createGroupObj('Kg'),
     paneer: createGroupObj('Kg'),
     peda: createGroupObj('Kg'),
     palada: createGroupObj('Kg'),
     gheeBiscuit: createGroupObj('Kg'),
     condensedMilk: createGroupObj('Kg'),
+    skimmedMilkPowder: createGroupObj('Kg'),
     other: createGroupObj('Kg')
   };
 
@@ -61,7 +63,7 @@ export function parseMBSReport(buffer, productMasterMap) {
 
   // Find header row (usually contains 'Code', 'Product', 'OB', 'Net', 'Invoiced Qty', 'CB')
   let codeColIdx = 1;
-  let nameColIdx = 2;
+  let nameColIdx = -1;
   let obColIdx = 3;
   let prodNetColIdx = 6;
   let invQtyColIdx = 10;
@@ -72,20 +74,24 @@ export function parseMBSReport(buffer, productMasterMap) {
     const row = rawRows[i];
     if (!row || !Array.isArray(row)) continue;
     let foundCode = false, foundOB = false;
+    let rowNameCol = -1;
     for (let j = 0; j < row.length; j++) {
       const cell = String(row[j] || '').toLowerCase().trim();
       if (cell === 'code' || cell === 'product code') { codeColIdx = j; foundCode = true; }
-      else if (cell === 'product' || cell === 'product name') { nameColIdx = j; }
+      // Match only the first 'Product' / 'Product Name' column so later 'Issued For -> Product' doesn't overwrite it
+      else if ((cell === 'product' || cell === 'product name') && rowNameCol === -1) { rowNameCol = j; }
       else if (cell === 'ob') { obColIdx = j; foundOB = true; }
       else if (cell === 'net' && j >= 4) { prodNetColIdx = j; }
       else if (cell.includes('invoiced') || cell === 'inv qty') { invQtyColIdx = j; }
       else if (cell === 'cb') { cbColIdx = j; }
     }
     if (foundCode && foundOB) {
+      nameColIdx = rowNameCol >= 0 ? rowNameCol : 2;
       headerRowIdx = i;
       break;
     }
   }
+  if (nameColIdx === -1) nameColIdx = 2;
 
   const startRow = headerRowIdx >= 0 ? headerRowIdx + 1 : 5;
   const unmappedProducts = [];
@@ -132,6 +138,7 @@ export function parseMBSReport(buffer, productMasterMap) {
       else if (grp === 'Palada' || subCode === 7) groupKey = 'palada';
       else if (grp === 'Ghee Biscuit' || grp === 'Biscuits' || subCode === 55) groupKey = 'gheeBiscuit';
       else if (grp === 'Condensed Milk') groupKey = 'condensedMilk';
+      else if (grp === 'Skimmed Milk Powder' || grp === 'Surplus' || subCode === 73) groupKey = 'skimmedMilkPowder';
       else groupKey = 'other';
 
       const targetGroup = productGroups[groupKey];

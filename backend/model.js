@@ -179,6 +179,26 @@ const DailyOperationsSchema = new mongoose.Schema({
       totalCB: { type: Number, default: 0 },
       unit: { type: String, default: 'Kg' }
     },
+    skimmedMilkPowder: {
+      totalOB: { type: Number, default: 0 },
+      totalNetProd: { type: Number, default: 0 },
+      totalInvQty: { type: Number, default: 0 },
+      totalCB: { type: Number, default: 0 },
+      unit: { type: String, default: 'Kg' },
+      products: [{
+        code: Number,
+        name: String,
+        packSize: Number,
+        obPack: Number,
+        obConverted: Number,
+        prodNetPack: Number,
+        prodNetConverted: Number,
+        invQtyPack: Number,
+        invQtyConverted: Number,
+        cbPack: Number,
+        cbConverted: Number
+      }]
+    },
     other: {
       totalOB: { type: Number, default: 0 },
       totalNetProd: { type: Number, default: 0 },

@@ -64,7 +64,7 @@ const formatDDMMYYYY = (dateStr) => {
     if (parts.length === 3) {
       return `${parts[2]}/${parts[1]}/${parts[0]}`;
     }
-  } catch {}
+  } catch { }
   return dateStr;
 };
 
@@ -101,6 +101,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   const paladaGroup = groups.palada || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.paladaNetSale || 0, totalCB: 0 };
   const gheeBiscuitGroup = groups.gheeBiscuit || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.gheeBiscuitNetSale || 0, totalCB: 0 };
   const condensedMilkGroup = groups.condensedMilk || { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 };
+  const skimmedMilkPowderGroup = groups.skimmedMilkPowder || { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 };
 
   const milkProd = Number(milkGroup.totalNetProd || 0);
   const milkSale = Number(milkGroup.totalInvQty || 0);
@@ -161,7 +162,8 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     { name: 'Peda', unit: 'Kg', group: pedaGroup },
     { name: 'Palada', unit: 'Kg', group: paladaGroup },
     { name: 'Ghee biscuit', unit: 'Kg', group: gheeBiscuitGroup },
-    { name: 'Condensed milk', unit: 'Kg', group: condensedMilkGroup }
+    { name: 'Condensed milk', unit: 'Kg', group: condensedMilkGroup },
+    { name: 'Skimmed Milk Powder', unit: 'Kg', group: skimmedMilkPowderGroup }
   ];
 
   return (
@@ -207,17 +209,17 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
 
         {/* Card 3: Milk Closing Stock (Ltr) (SALE value: gold) */}
         <div className="milma-kpi-card milma-stagger-3">
-          <div className="milma-kpi-title">Milk Closing Stock (Ltr)</div>
+          <div className="milma-kpi-title">Opening Balance</div>
           <div className="milma-kpi-value milma-val-sale">
             <AnimatedNumber value={milkClosingStock} />{' '}
             <span className="milma-kpi-unit">L</span>
           </div>
-          <div className="milma-kpi-subtext">Today's OB</div>
+          <div className="milma-kpi-subtext">----</div>
         </div>
 
         {/* Card 4: Stock out (transfers) */}
         <div className="milma-kpi-card milma-stagger-4">
-          <div className="milma-kpi-title">Stock out (transfers)</div>
+          <div className="milma-kpi-title">Stock out (Bulk Milk)</div>
           <div className="milma-kpi-value milma-val-neutral">
             <AnimatedNumber value={totalStockOut} />{' '}
             <span className="milma-kpi-unit">L</span>
@@ -340,7 +342,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
             <span className="milma-detail-metric-label">Production</span>
             <div className="milma-metric-huge milma-val-prod">
               <AnimatedNumber value={curdProd} />{' '}
-              <span className="milma-metric-unit">L/Kg</span>
+              <span className="milma-metric-unit">Kg</span>
             </div>
           </div>
 
@@ -348,7 +350,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
             <span className="milma-detail-metric-label">Sale</span>
             <div className="milma-metric-huge milma-val-sale">
               <AnimatedNumber value={curdSale} />{' '}
-              <span className="milma-metric-unit">L/Kg</span>
+              <span className="milma-metric-unit">Kg</span>
             </div>
           </div>
 
@@ -376,7 +378,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
             <span className="milma-detail-metric-label">Production</span>
             <div className="milma-metric-huge milma-val-prod">
               <AnimatedNumber value={gheeProd} />{' '}
-              <span className="milma-metric-unit">L</span>
+              <span className="milma-metric-unit">Kg</span>
             </div>
           </div>
 
@@ -384,7 +386,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
             <span className="milma-detail-metric-label">Sale</span>
             <div className="milma-metric-huge milma-val-sale">
               <AnimatedNumber value={gheeSale} />{' '}
-              <span className="milma-metric-unit">L</span>
+              <span className="milma-metric-unit">Kg</span>
             </div>
           </div>
 
@@ -409,7 +411,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
       {/* ROW 3: Product-wise Breakdown (Full-Width Table)          */}
       {/* ========================================================= */}
       <div className="milma-card milma-card-table milma-stagger-9">
-        <h2 className="milma-card-title">Product-wise breakdown</h2>
+        <h2 className="milma-card-title">Products Details</h2>
 
         <div className="milma-table-container">
           <table className="milma-products-table">

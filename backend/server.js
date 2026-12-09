@@ -57,6 +57,7 @@ const createEmptyData = (dateStr) => {
       palada: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
       gheeBiscuit: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
       condensedMilk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
+      skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
       other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 }
     },
     excelFileName: '',
@@ -173,6 +174,7 @@ app.post('/api/product-master', async (req, res) => {
       else if (subCode === 4) dashGroup = 'Peda';
       else if (subCode === 7) dashGroup = 'Palada';
       else if (subCode === 55) dashGroup = 'Ghee Biscuit';
+      else if (subCode === 73) dashGroup = 'Skimmed Milk Powder';
       else dashGroup = 'Other';
     }
 
@@ -269,6 +271,7 @@ app.post('/api/parse-excel', upload.single('file'), async (req, res) => {
       paladaNetSale: productGroups.palada.totalInvQty,
       gheeBiscuitNetSale: productGroups.gheeBiscuit.totalInvQty,
       condensedMilkNetSale: productGroups.condensedMilk.totalInvQty,
+      skimmedMilkPowderNetSale: productGroups.skimmedMilkPowder.totalInvQty,
       excelFileName: file.originalname,
       uploadedAt: new Date(),
       uploadedBy: 'Admin',

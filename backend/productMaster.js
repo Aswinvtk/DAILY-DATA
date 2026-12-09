@@ -35,16 +35,16 @@ export function calculateSkuGroupValue({ subgrpCode, subgrpName, productCode, ba
   const unit = (groupUnit || '').toLowerCase();
 
   // Rule 3: Ghee liter to kg conversion (sku = sku * 0.9) for all code except code 18
-  if (subCode === 5 || subName.includes('ghee')) {
+  if ((subCode === 5 || subName.includes('ghee')) && !subName.includes('biscuit')) {
     if (codeNum === 18) {
       return val; // Code 18 is 15kg tin, no 0.9 multiplier
     }
     return Number((val * 0.9).toFixed(4));
   }
 
-  // Rule 4: Curd conversion (sku = sku * 1.03) for liquid curd/moru or liter units
+  // Rule 4: Curd conversion (sku = sku * 1.03) for liter units
   if (subCode === 2 || subName.includes('curd')) {
-    if (unit === 'ltr' || unit === 'l' || subName.includes('moru') || subName.includes('curd')) {
+    if (unit === 'ltr' || unit === 'l') {
       return Number((val * 1.03).toFixed(4));
     }
     return val;
@@ -55,6 +55,23 @@ export function calculateSkuGroupValue({ subgrpCode, subgrpName, productCode, ba
 
 export const DEFAULT_PRODUCT_MAPPINGS = [
   // 1. Milk Packets (Subgrp Code: 1, Subgrp Name: Milk Packets, Maingrp Code: 1, Maingrp Name: Milk Packets)
+  { productCode: 21, productName: 'Toned Milk - 450 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'TM450', groupUnit: 'ltr', groupNos: 1, groupValue: 0.45, group: 'Milk', unit: 'L', packSizeMultiplier: 0.45 },
+  { productCode: 22, productName: 'Milma Choice - 4500 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'TM4.5', groupUnit: 'ltr', groupNos: 1, groupValue: 4.5, group: 'Milk', unit: 'L', packSizeMultiplier: 4.5 },
+  { productCode: 23, productName: 'Homogenized Toned Milk - 450 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'HTM45', groupUnit: 'ltr', groupNos: 1, groupValue: 0.45, group: 'Milk', unit: 'L', packSizeMultiplier: 0.45 },
+  { productCode: 24, productName: 'Homogenized Toned Milk - 440 Ml (Promise)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'HM440', groupUnit: 'ltr', groupNos: 1, groupValue: 0.44, group: 'Milk', unit: 'L', packSizeMultiplier: 0.44 },
+  { productCode: 25, productName: 'Homogenized Toned Milk - 465 Ml (Prime)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'HM465', groupUnit: 'ltr', groupNos: 1, groupValue: 0.465, group: 'Milk', unit: 'L', packSizeMultiplier: 0.465 },
+  { productCode: 26, productName: 'Homogenized Toned Milk (900 Ml)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'HM900', groupUnit: 'ltr', groupNos: 1, groupValue: 0.9, group: 'Milk', unit: 'L', packSizeMultiplier: 0.9 },
+  { productCode: 27, productName: 'Milma Cow Milk - 450 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'CM450', groupUnit: 'ltr', groupNos: 1, groupValue: 0.45, group: 'Milk', unit: 'L', packSizeMultiplier: 0.45 },
+  { productCode: 30, productName: 'Cool Bar Milk (450 Ml)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'FRZ45', groupUnit: 'ltr', groupNos: 1, groupValue: 0.45, group: 'Milk', unit: 'L', packSizeMultiplier: 0.45 },
+  { productCode: 32, productName: 'Std 450 Ml (Homogenised)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'STD45', groupUnit: 'ltr', groupNos: 1, groupValue: 0.45, group: 'Milk', unit: 'L', packSizeMultiplier: 0.45 },
+  { productCode: 33, productName: 'Std 900 Ml (Homogenised)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'ST900', groupUnit: 'ltr', groupNos: 1, groupValue: 0.9, group: 'Milk', unit: 'L', packSizeMultiplier: 0.9 },
+  { productCode: 34, productName: 'Super Rich 475 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'SR475', groupUnit: 'ltr', groupNos: 1, groupValue: 0.475, group: 'Milk', unit: 'L', packSizeMultiplier: 0.475 },
+  { productCode: 35, productName: 'Super Rich 900 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'SR900', groupUnit: 'ltr', groupNos: 1, groupValue: 0.9, group: 'Milk', unit: 'L', packSizeMultiplier: 0.9 },
+  { productCode: 36, productName: 'Super Rich 4500 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'SR4.5', groupUnit: 'ltr', groupNos: 1, groupValue: 4.5, group: 'Milk', unit: 'L', packSizeMultiplier: 4.5 },
+  { productCode: 37, productName: 'Homogenised Full Cream Milk (Royal) - 800 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'HFM8', groupUnit: 'ltr', groupNos: 1, groupValue: 0.8, group: 'Milk', unit: 'L', packSizeMultiplier: 0.8 },
+  { productCode: 38, productName: 'Cool Bar Milk (Dtm) - Unfrozen', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'CB450', groupUnit: 'ltr', groupNos: 1, groupValue: 0.45, group: 'Milk', unit: 'L', packSizeMultiplier: 0.45 },
+  { productCode: 40, productName: 'Homogenised Toned Milk - 4500 Ml (Prime)', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'HM4.5', groupUnit: 'ltr', groupNos: 1, groupValue: 4.5, group: 'Milk', unit: 'L', packSizeMultiplier: 4.5 },
+  { productCode: 42, productName: 'Std Homogenized Milk -4500 Ml', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'ST4.5', groupUnit: 'ltr', groupNos: 1, groupValue: 4.5, group: 'Milk', unit: 'L', packSizeMultiplier: 4.5 },
   { productCode: 45, productName: 'Coolbar Milk 1/2 Ltr', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'FZRMILK', groupUnit: 'ltr', groupNos: 1, groupValue: 0.5, group: 'Milk', unit: 'L', packSizeMultiplier: 0.5 },
   { productCode: 53, productName: 'Std Homogenized Milk - 5 Ltr', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'STDH5L', groupUnit: 'ltr', groupNos: 1, groupValue: 5, group: 'Milk', unit: 'L', packSizeMultiplier: 5 },
   { productCode: 54, productName: 'Std Homogenized Milk 1 Ltr', subgrpCode: 1, subgrpName: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', shortName: 'STDH1L', groupUnit: 'ltr', groupNos: 1, groupValue: 1, group: 'Milk', unit: 'L', packSizeMultiplier: 1 },
@@ -150,7 +167,10 @@ export const DEFAULT_PRODUCT_MAPPINGS = [
 
   // 11. Biscuits (Subgrp Code: 55, Subgrp Name: Biscuits, Maingrp Code: 2, Maingrp Name: Products)
   { productCode: 462, productName: 'Ghee Biscuit 144g', subgrpCode: 55, subgrpName: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', shortName: 'GB144', groupUnit: 'kgs', groupNos: 1, groupValue: 0.144, group: 'Ghee Biscuit', unit: 'Kg', packSizeMultiplier: 0.144 },
-  { productCode: 1479, productName: 'Ghee Biscuit 180g (Tub)', subgrpCode: 55, subgrpName: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', shortName: 'GB180', groupUnit: 'kgs', groupNos: 1, groupValue: 0.18, group: 'Ghee Biscuit', unit: 'Kg', packSizeMultiplier: 0.18 }
+  { productCode: 1479, productName: 'Ghee Biscuit 180g (Tub)', subgrpCode: 55, subgrpName: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', shortName: 'GB180', groupUnit: 'kgs', groupNos: 1, groupValue: 0.18, group: 'Ghee Biscuit', unit: 'Kg', packSizeMultiplier: 0.18 },
+
+  // 12. Surplus (Subgrp Code: 73, Subgrp Name: Surplus, Maingrp Code: 2, Maingrp Name: Products)
+  { productCode: 165, productName: 'Skimmed Milk Powder', subgrpCode: 73, subgrpName: 'Surplus', maingrpCode: 2, maingrpName: 'Products', shortName: 'SMP', groupUnit: 'kgs', groupNos: 1, groupValue: 1, group: 'Skimmed Milk Powder', unit: 'Kg', packSizeMultiplier: 1 }
 ];
 
 export async function seedProductMaster() {
@@ -166,6 +186,15 @@ export async function seedProductMaster() {
         await ProductMaster.deleteMany({});
         await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS);
         console.log(`[ProductMaster] Re-seeded product master with updated subgroup mappings.`);
+      } else {
+        // Ensure any newly added default products exist in existing DBs without overwriting custom edits
+        const existingDocs = await ProductMaster.find({}, { productCode: 1 }).lean();
+        const existingCodes = new Set(existingDocs.map(doc => Number(doc.productCode)));
+        const missingDefaults = DEFAULT_PRODUCT_MAPPINGS.filter(item => !existingCodes.has(Number(item.productCode)));
+        if (missingDefaults.length > 0) {
+          await ProductMaster.insertMany(missingDefaults);
+          console.log(`[ProductMaster] Added ${missingDefaults.length} missing default product mapping(s).`);
+        }
       }
     }
   } catch (err) {

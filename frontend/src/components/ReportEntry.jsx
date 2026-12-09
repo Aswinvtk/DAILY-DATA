@@ -162,30 +162,36 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       'Palada': 'palada',
       'Ghee Biscuit': 'gheeBiscuit',
       'Condensed Milk': 'condensedMilk',
+      'Skimmed Milk Powder': 'skimmedMilkPowder',
+      'Surplus': 'skimmedMilkPowder',
       'Other': 'other'
     };
 
     const result = {
       milk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-      curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-      ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
+      curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+      ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       butter: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       paneer: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       peda: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       palada: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       gheeBiscuit: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       condensedMilk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+      skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
       other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] }
     };
 
     if (Array.isArray(masterList)) {
       masterList.forEach(item => {
-        const key = groupKeyMap[item.group] || 'other';
+        const key = groupKeyMap[item.group] || (Number(item.subgrpCode) === 73 ? 'skimmedMilkPowder' : 'other');
         if (result[key]) {
+          const factor = (item.groupValue !== undefined && item.groupValue !== null)
+            ? Number(item.groupValue)
+            : (Number(item.packSizeMultiplier) || 1.0);
           result[key].products.push({
             code: item.productCode,
             name: item.productName,
-            packSize: Number(item.packSizeMultiplier) || 1.0,
+            packSize: factor,
             obPack: 0,
             obConverted: 0,
             prodNetPack: 0,
@@ -210,7 +216,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       if (!group || !group.products || !group.products[productIndex]) return prev;
 
       const prod = group.products[productIndex];
-      const numVal = Math.max(0, Number(value) || 0);
+      const numVal = Number(value) || 0;
 
       if (field === 'obPack') prod.obPack = numVal;
       else if (field === 'prodNetPack') prod.prodNetPack = numVal;
@@ -219,19 +225,20 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       else if (field === 'packSize') prod.packSize = Number(value) || 0;
 
       // Recalculate converted values for this product (SKU x Qty)
-      const factor = Number(prod.packSize) || 1.0;
+      const factor = (prod.packSize !== undefined && prod.packSize !== null) ? Number(prod.packSize) : 1.0;
       prod.obConverted = Number(((Number(prod.obPack) || 0) * factor).toFixed(2));
       prod.prodNetConverted = Number(((Number(prod.prodNetPack) || 0) * factor).toFixed(2));
       prod.invQtyConverted = Number(((Number(prod.invQtyPack) || 0) * factor).toFixed(2));
       prod.cbConverted = Number(((Number(prod.cbPack) || 0) * factor).toFixed(2));
 
-      // Recalculate group totals
+      // Recalculate group totals from unrounded products to prevent rounding drift
       let totOB = 0, totNetProd = 0, totInvQty = 0, totCB = 0;
       group.products.forEach(p => {
-        totOB += Number(p.obConverted) || 0;
-        totNetProd += Number(p.prodNetConverted) || 0;
-        totInvQty += Number(p.invQtyConverted) || 0;
-        totCB += Number(p.cbConverted) || 0;
+        const pFactor = (p.packSize !== undefined && p.packSize !== null) ? Number(p.packSize) : 1.0;
+        totOB += (p.obPack !== undefined ? (Number(p.obPack) || 0) * pFactor : (Number(p.obConverted) || 0));
+        totNetProd += (p.prodNetPack !== undefined ? (Number(p.prodNetPack) || 0) * pFactor : (Number(p.prodNetConverted) || 0));
+        totInvQty += (p.invQtyPack !== undefined ? (Number(p.invQtyPack) || 0) * pFactor : (Number(p.invQtyConverted) || 0));
+        totCB += (p.cbPack !== undefined ? (Number(p.cbPack) || 0) * pFactor : (Number(p.cbConverted) || 0));
       });
 
       group.totalOB = Number(totOB.toFixed(2));
@@ -303,7 +310,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           setMbsProductGroups(d.mbsProductGroups);
           setUploadProgress([
             '✅ MBS Product Report processed successfully!',
-            '✅ Consolidated 10 Product Groups (Milk, Curd, Ghee, Butter, Paneer, Peda, Palada, Ghee Biscuit, Condensed Milk, Other)',
+            '✅ Consolidated 11 Product Groups (Milk, Curd, Ghee, Butter, Paneer, Peda, Palada, Ghee Biscuit, Condensed Milk, Skimmed Milk Powder, Other)',
             '✅ Individual product variety sales mapped accurately.'
           ]);
         } else {
@@ -383,7 +390,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         { code: 7, name: 'Palada', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Palada' },
         { code: 33, name: 'Paneer', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Paneer' },
         { code: 38, name: 'Burfi', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Other' },
-        { code: 55, name: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Ghee Biscuit' }
+        { code: 55, name: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Ghee Biscuit' },
+        { code: 73, name: 'Surplus', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Skimmed Milk Powder' }
       ];
 
       // Conversion rule calculator:
@@ -486,6 +494,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           calcVal = calculateGroupValueFrontend(subCode, codeNum, baseVal, editingItem.groupUnit);
         }
 
+        const preset = SUBGROUP_PRESETS.find(p => p.code === subCode);
         const payload = {
           ...editingItem,
           productCode: codeNum,
@@ -493,7 +502,9 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           maingrpCode: Number(editingItem.maingrpCode) || (subCode <= 3 || subCode === 51 ? 1 : 2),
           groupNos: Number(editingItem.groupNos) || 1,
           groupValue: calcVal,
-          packSizeMultiplier: calcVal
+          packSizeMultiplier: calcVal,
+          group: preset ? preset.group : editingItem.group,
+          unit: editingItem.groupUnit === 'kgs' ? 'Kg' : 'L'
         };
 
         try {
@@ -850,6 +861,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           palada: 'Palada Group',
                           gheeBiscuit: 'Ghee Biscuit Group',
                           condensedMilk: 'Condensed Milk Group',
+                          skimmedMilkPowder: 'Skimmed Milk Powder Group',
                           other: 'Other Products Group'
                         };
                         const groupTitle = groupTitleNames[gKey] || `${gKey.toUpperCase()} Group`;
