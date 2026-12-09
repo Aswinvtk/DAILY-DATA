@@ -16,6 +16,29 @@ const ProductStockSchema = new mongoose.Schema({
   variants: [VariantValueSchema] // Used for Butter, Paneer, Ghee
 });
 
+const MbsProductVarietySchema = new mongoose.Schema({
+  code: Number,
+  name: String,
+  packSize: Number,
+  obPack: Number,
+  obConverted: Number,
+  prodNetPack: Number,
+  prodNetConverted: Number,
+  invQtyPack: Number,
+  invQtyConverted: Number,
+  cbPack: Number,
+  cbConverted: Number
+}, { _id: false });
+
+const createMbsGroupFields = (defaultUnit = 'Kg') => ({
+  totalOB: { type: Number, default: 0 },
+  totalNetProd: { type: Number, default: 0 },
+  totalInvQty: { type: Number, default: 0 },
+  totalCB: { type: Number, default: 0 },
+  unit: { type: String, default: defaultUnit },
+  products: [MbsProductVarietySchema]
+});
+
 const DailyOperationsSchema = new mongoose.Schema({
   date: { type: String, required: true, unique: true }, // YYYY-MM-DD
   status: { type: String, enum: ['Draft', 'Submitted', 'Updated'], default: 'Submitted' },
@@ -77,135 +100,17 @@ const DailyOperationsSchema = new mongoose.Schema({
 
   // Calculated Product Groups from MBS Excel
   mbsProductGroups: {
-    milk: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'L' },
-      products: [{
-        code: Number,
-        name: String,
-        packSize: Number,
-        obPack: Number,
-        obConverted: Number,
-        prodNetPack: Number,
-        prodNetConverted: Number,
-        invQtyPack: Number,
-        invQtyConverted: Number,
-        cbPack: Number,
-        cbConverted: Number
-      }]
-    },
-    curd: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' },
-      products: [{
-        code: Number,
-        name: String,
-        packSize: Number,
-        obPack: Number,
-        obConverted: Number,
-        prodNetPack: Number,
-        prodNetConverted: Number,
-        invQtyPack: Number,
-        invQtyConverted: Number,
-        cbPack: Number,
-        cbConverted: Number
-      }]
-    },
-    ghee: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'L' },
-      products: [{
-        code: Number,
-        name: String,
-        packSize: Number,
-        obPack: Number,
-        obConverted: Number,
-        prodNetPack: Number,
-        prodNetConverted: Number,
-        invQtyPack: Number,
-        invQtyConverted: Number,
-        cbPack: Number,
-        cbConverted: Number
-      }]
-    },
-    butter: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    },
-    paneer: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    },
-    peda: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    },
-    palada: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    },
-    gheeBiscuit: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    },
-    condensedMilk: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    },
-    skimmedMilkPowder: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' },
-      products: [{
-        code: Number,
-        name: String,
-        packSize: Number,
-        obPack: Number,
-        obConverted: Number,
-        prodNetPack: Number,
-        prodNetConverted: Number,
-        invQtyPack: Number,
-        invQtyConverted: Number,
-        cbPack: Number,
-        cbConverted: Number
-      }]
-    },
-    other: {
-      totalOB: { type: Number, default: 0 },
-      totalNetProd: { type: Number, default: 0 },
-      totalInvQty: { type: Number, default: 0 },
-      totalCB: { type: Number, default: 0 },
-      unit: { type: String, default: 'Kg' }
-    }
+    milk: createMbsGroupFields('L'),
+    curd: createMbsGroupFields('Kg'),
+    ghee: createMbsGroupFields('Kg'),
+    butter: createMbsGroupFields('Kg'),
+    paneer: createMbsGroupFields('Kg'),
+    peda: createMbsGroupFields('Kg'),
+    palada: createMbsGroupFields('Kg'),
+    gheeBiscuit: createMbsGroupFields('Kg'),
+    condensedMilk: createMbsGroupFields('Kg'),
+    skimmedMilkPowder: createMbsGroupFields('Kg'),
+    other: createMbsGroupFields('Kg')
   },
 
   // Source File Information (Excel)

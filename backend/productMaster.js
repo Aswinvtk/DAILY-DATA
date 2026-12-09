@@ -173,33 +173,52 @@ export const DEFAULT_PRODUCT_MAPPINGS = [
   { productCode: 165, productName: 'Skimmed Milk Powder', subgrpCode: 73, subgrpName: 'Surplus', maingrpCode: 2, maingrpName: 'Products', shortName: 'SMP', groupUnit: 'kgs', groupNos: 1, groupValue: 1, group: 'Skimmed Milk Powder', unit: 'Kg', packSizeMultiplier: 1 }
 ];
 
-export async function seedProductMaster() {
-  try {
-    const count = await ProductMaster.countDocuments();
-    if (count === 0) {
-      await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS);
-      console.log(`[ProductMaster] Successfully seeded ${DEFAULT_PRODUCT_MAPPINGS.length} default product code mappings.`);
-    } else {
-      // Ensure all documents have subgroup fields updated
-      const first = await ProductMaster.findOne().lean();
-      if (!first || first.subgrpCode === undefined || first.groupValue === undefined) {
-        await ProductMaster.deleteMany({});
-        await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS);
-        console.log(`[ProductMaster] Re-seeded product master with updated subgroup mappings.`);
+let activeSeedPromise = null;
+
+export async function seedProductMaster(force = false) {
+  if (activeSeedPromise && !force) {
+    return activeSeedPromise;
+  }
+
+  activeSeedPromise = (async () => {
+    try {
+      if (mongoose.connection.readyState !== 1) {
+        return;
+      }
+
+      const count = await ProductMaster.countDocuments();
+      if (count === 0) {
+        await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS, { ordered: false });
+        console.log(`[ProductMaster] Successfully seeded ${DEFAULT_PRODUCT_MAPPINGS.length} default product code mappings.`);
       } else {
-        // Ensure any newly added default products exist in existing DBs without overwriting custom edits
-        const existingDocs = await ProductMaster.find({}, { productCode: 1 }).lean();
-        const existingCodes = new Set(existingDocs.map(doc => Number(doc.productCode)));
-        const missingDefaults = DEFAULT_PRODUCT_MAPPINGS.filter(item => !existingCodes.has(Number(item.productCode)));
-        if (missingDefaults.length > 0) {
-          await ProductMaster.insertMany(missingDefaults);
-          console.log(`[ProductMaster] Added ${missingDefaults.length} missing default product mapping(s).`);
+        // Ensure all documents have subgroup fields updated
+        const first = await ProductMaster.findOne().lean();
+        if (!first || first.subgrpCode === undefined || first.groupValue === undefined) {
+          await ProductMaster.deleteMany({});
+          await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS, { ordered: false });
+          console.log(`[ProductMaster] Re-seeded product master with updated subgroup mappings.`);
+        } else {
+          // Safely upsert any newly added default products without overwriting custom edits
+          const ops = DEFAULT_PRODUCT_MAPPINGS.map(item => ({
+            updateOne: {
+              filter: { productCode: Number(item.productCode) },
+              update: { $setOnInsert: item },
+              upsert: true
+            }
+          }));
+          const bulkRes = await ProductMaster.bulkWrite(ops, { ordered: false });
+          if (bulkRes.upsertedCount > 0) {
+            console.log(`[ProductMaster] Added ${bulkRes.upsertedCount} missing default product mapping(s).`);
+          }
         }
       }
+    } catch (err) {
+      console.error('[ProductMaster] Error seeding product master:', err.message);
+      activeSeedPromise = null;
     }
-  } catch (err) {
-    console.error('[ProductMaster] Error seeding product master:', err.message);
-  }
+  })();
+
+  return activeSeedPromise;
 }
 
 export async function getProductMasterMap() {
@@ -216,12 +235,13 @@ export async function getProductMasterMap() {
   }
 
   try {
+    await seedProductMaster();
     let items = await ProductMaster.find().lean();
     if (!items || items.length === 0) {
-      await seedProductMaster();
+      await seedProductMaster(true);
       items = await ProductMaster.find().lean();
     }
-    const map = new Map();
+    const map = buildDefaultMap();
     for (const item of items) {
       map.set(Number(item.productCode), item);
     }

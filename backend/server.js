@@ -15,9 +15,11 @@ app.use(express.json());
 
 const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } });
 
-// Connect to MongoDB and seed Product Master
-connectDB();
-seedProductMaster();
+// Connect to MongoDB and seed Product Master sequentially to avoid startup races
+const dbInitPromise = (async () => {
+  await connectDB();
+  await seedProductMaster();
+})();
 
 // Plain empty structure returned for dates with no data in the database
 const createEmptyData = (dateStr) => {
@@ -117,12 +119,9 @@ app.get('/api/operations', async (req, res) => {
 // GET product master mappings
 app.get('/api/product-master', async (req, res) => {
   try {
+    await dbInitPromise;
+    await seedProductMaster();
     const items = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 });
-    if (items.length === 0) {
-      await seedProductMaster();
-      const seeded = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 });
-      return res.json(seeded);
-    }
     res.json(items);
   } catch (error) {
     console.error('Error fetching product master:', error);
@@ -252,6 +251,7 @@ app.post('/api/parse-excel', upload.single('file'), async (req, res) => {
     console.log(`[parse-excel] Received: "${file.originalname}" (${(file.size / 1024).toFixed(1)} KB)`);
     const extractedDate = req.body.date || new Date().toISOString().split('T')[0];
 
+    await dbInitPromise;
     const masterMap = await getProductMasterMap();
     const { productGroups, unmappedProducts } = parseMBSReport(file.buffer, masterMap);
 

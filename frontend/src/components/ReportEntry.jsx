@@ -104,9 +104,33 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       setStockOuts(Array.isArray(colDetails.stockOuts) ? colDetails.stockOuts : []);
       setMilkClosingStock(data.milkClosingStock || 0);
 
-      // MBS Product Groups
-      if (data.mbsProductGroups) {
-        setMbsProductGroups(data.mbsProductGroups);
+      // MBS Product Groups: show Load Template when date has no data or no populated groups yet
+      const incomingGroups = data.mbsProductGroups || {};
+      const hasPopulatedGroups = data.status !== 'No Data' && Object.values(incomingGroups).some(g =>
+        g && ((Array.isArray(g.products) && g.products.length > 0) ||
+          Number(g.totalOB || 0) !== 0 ||
+          Number(g.totalNetProd || 0) !== 0 ||
+          Number(g.totalInvQty || 0) !== 0 ||
+          Number(g.totalCB || 0) !== 0)
+      );
+
+      if (hasPopulatedGroups) {
+        setMbsProductGroups({
+          milk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
+          curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          butter: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          paneer: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          peda: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          palada: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          gheeBiscuit: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          condensedMilk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
+          ...incomingGroups
+        });
+      } else {
+        setMbsProductGroups(null);
       }
 
       setExcelInfo(data.excelFileName ? {
