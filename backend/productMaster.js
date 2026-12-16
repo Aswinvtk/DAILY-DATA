@@ -170,7 +170,10 @@ export const DEFAULT_PRODUCT_MAPPINGS = [
   { productCode: 1479, productName: 'Ghee Biscuit 180g (Tub)', subgrpCode: 55, subgrpName: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', shortName: 'GB180', groupUnit: 'kgs', groupNos: 1, groupValue: 0.18, group: 'Ghee Biscuit', unit: 'Kg', packSizeMultiplier: 0.18 },
 
   // 12. Surplus (Subgrp Code: 73, Subgrp Name: Surplus, Maingrp Code: 2, Maingrp Name: Products)
-  { productCode: 165, productName: 'Skimmed Milk Powder', subgrpCode: 73, subgrpName: 'Surplus', maingrpCode: 2, maingrpName: 'Products', shortName: 'SMP', groupUnit: 'kgs', groupNos: 1, groupValue: 1, group: 'Skimmed Milk Powder', unit: 'Kg', packSizeMultiplier: 1 }
+  { productCode: 165, productName: 'Skimmed Milk Powder', subgrpCode: 73, subgrpName: 'Surplus', maingrpCode: 2, maingrpName: 'Products', shortName: 'SMP', groupUnit: 'kgs', groupNos: 1, groupValue: 1, group: 'Skimmed Milk Powder', unit: 'Kg', packSizeMultiplier: 1 },
+
+  // 13. Condensed Milk (Subgrp Code: 74, Subgrp Name: Condensed Milk, Maingrp Code: 2, Maingrp Name: Products)
+  { productCode: 5107, productName: 'Condensed Milk', subgrpCode: 74, subgrpName: 'Condensed Milk', maingrpCode: 2, maingrpName: 'Products', shortName: 'CONMILK', groupUnit: 'kgs', groupNos: 1, groupValue: 1, group: 'Condensed Milk', unit: 'Kg', packSizeMultiplier: 1 }
 ];
 
 let activeSeedPromise = null;

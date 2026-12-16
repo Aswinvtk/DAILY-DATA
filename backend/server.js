@@ -174,6 +174,7 @@ app.post('/api/product-master', async (req, res) => {
       else if (subCode === 7) dashGroup = 'Palada';
       else if (subCode === 55) dashGroup = 'Ghee Biscuit';
       else if (subCode === 73) dashGroup = 'Skimmed Milk Powder';
+      else if (subCode === 74 || sName.toLowerCase().includes('condensed')) dashGroup = 'Condensed Milk';
       else dashGroup = 'Other';
     }
 

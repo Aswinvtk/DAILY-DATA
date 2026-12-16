@@ -207,7 +207,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
 
     if (Array.isArray(masterList)) {
       masterList.forEach(item => {
-        const key = groupKeyMap[item.group] || (Number(item.subgrpCode) === 73 ? 'skimmedMilkPowder' : 'other');
+        const key = groupKeyMap[item.group] || (Number(item.subgrpCode) === 73 ? 'skimmedMilkPowder' : Number(item.subgrpCode) === 74 ? 'condensedMilk' : 'other');
         if (result[key]) {
           const factor = (item.groupValue !== undefined && item.groupValue !== null)
             ? Number(item.groupValue)
@@ -415,7 +415,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         { code: 33, name: 'Paneer', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Paneer' },
         { code: 38, name: 'Burfi', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Other' },
         { code: 55, name: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Ghee Biscuit' },
-        { code: 73, name: 'Surplus', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Skimmed Milk Powder' }
+        { code: 73, name: 'Surplus', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Skimmed Milk Powder' },
+        { code: 74, name: 'Condensed Milk', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Condensed Milk' }
       ];
 
       // Conversion rule calculator:

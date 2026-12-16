@@ -100,8 +100,8 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   const pedaGroup = groups.peda || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.pedaNetSale || 0, totalCB: 0 };
   const paladaGroup = groups.palada || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.paladaNetSale || 0, totalCB: 0 };
   const gheeBiscuitGroup = groups.gheeBiscuit || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.gheeBiscuitNetSale || 0, totalCB: 0 };
-  const condensedMilkGroup = groups.condensedMilk || { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 };
-  const skimmedMilkPowderGroup = groups.skimmedMilkPowder || { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 };
+  const condensedMilkGroup = groups.condensedMilk || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.condensedMilkNetSale || 0, totalCB: 0 };
+  const skimmedMilkPowderGroup = groups.skimmedMilkPowder || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.skimmedMilkPowderNetSale || 0, totalCB: 0 };
 
   const milkProd = Number(milkGroup.totalNetProd || 0);
   const milkSale = Number(milkGroup.totalInvQty || 0);
@@ -123,7 +123,15 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     curdProd === 0 &&
     curdSale === 0 &&
     gheeProd === 0 &&
-    gheeSale === 0
+    gheeSale === 0 &&
+    Number(condensedMilkGroup.totalOB || 0) === 0 &&
+    Number(condensedMilkGroup.totalNetProd || 0) === 0 &&
+    Number(condensedMilkGroup.totalInvQty || 0) === 0 &&
+    Number(condensedMilkGroup.totalCB || 0) === 0 &&
+    Number(skimmedMilkPowderGroup.totalOB || 0) === 0 &&
+    Number(skimmedMilkPowderGroup.totalNetProd || 0) === 0 &&
+    Number(skimmedMilkPowderGroup.totalInvQty || 0) === 0 &&
+    Number(skimmedMilkPowderGroup.totalCB || 0) === 0
   );
 
   // Empty-state card

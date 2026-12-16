@@ -137,7 +137,7 @@ export function parseMBSReport(buffer, productMasterMap) {
       else if (grp === 'Peda' || subCode === 4) groupKey = 'peda';
       else if (grp === 'Palada' || subCode === 7) groupKey = 'palada';
       else if (grp === 'Ghee Biscuit' || grp === 'Biscuits' || subCode === 55) groupKey = 'gheeBiscuit';
-      else if (grp === 'Condensed Milk') groupKey = 'condensedMilk';
+      else if (grp === 'Condensed Milk' || subCode === 74) groupKey = 'condensedMilk';
       else if (grp === 'Skimmed Milk Powder' || grp === 'Surplus' || subCode === 73) groupKey = 'skimmedMilkPowder';
       else groupKey = 'other';
 
