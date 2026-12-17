@@ -116,9 +116,11 @@ export function parseMBSReport(buffer, productMasterMap) {
     const masterInfo = productMasterMap.get(pCode);
 
     if (masterInfo) {
-      const multiplier = masterInfo.groupValue !== undefined && masterInfo.groupValue !== null 
-        ? Number(masterInfo.groupValue) 
-        : (Number(masterInfo.packSizeMultiplier) || 1.0);
+      const rawGroupVal = Number(masterInfo.groupValue);
+      const rawPackMult = Number(masterInfo.packSizeMultiplier);
+      const multiplier = (masterInfo.groupValue !== undefined && masterInfo.groupValue !== null && rawGroupVal > 0)
+        ? rawGroupVal
+        : (rawPackMult > 0 ? rawPackMult : 1.0);
       const obConverted = obPack * multiplier;
       const prodNetConverted = prodNetPack * multiplier;
       const invQtyConverted = invQtyPack * multiplier;
@@ -127,9 +129,12 @@ export function parseMBSReport(buffer, productMasterMap) {
       // Map group string or subgrpName to key in productGroups object
       let groupKey = null;
       const grp = masterInfo.group || masterInfo.subgrpName || '';
+      const subNameLower = String(masterInfo.subgrpName || '').toLowerCase();
       const subCode = Number(masterInfo.subgrpCode);
 
-      if (grp === 'Milk' || grp === 'Milk Packets' || subCode === 1) groupKey = 'milk';
+      if (pCode === 5107 || grp === 'Condensed Milk' || subCode === 74 || subNameLower === 'condensed milk') groupKey = 'condensedMilk';
+      else if (pCode === 165 || grp === 'Skimmed Milk Powder' || grp === 'Surplus' || subCode === 73 || subNameLower === 'surplus') groupKey = 'skimmedMilkPowder';
+      else if (grp === 'Milk' || grp === 'Milk Packets' || subCode === 1) groupKey = 'milk';
       else if (grp === 'Curd' || grp === 'Sambaram' || grp === 'Lassi' || subCode === 2 || subCode === 3 || subCode === 51) groupKey = 'curd';
       else if (grp === 'Ghee' || subCode === 5) groupKey = 'ghee';
       else if (grp === 'Butter' || subCode === 6) groupKey = 'butter';
@@ -137,8 +142,6 @@ export function parseMBSReport(buffer, productMasterMap) {
       else if (grp === 'Peda' || subCode === 4) groupKey = 'peda';
       else if (grp === 'Palada' || subCode === 7) groupKey = 'palada';
       else if (grp === 'Ghee Biscuit' || grp === 'Biscuits' || subCode === 55) groupKey = 'gheeBiscuit';
-      else if (grp === 'Condensed Milk' || subCode === 74) groupKey = 'condensedMilk';
-      else if (grp === 'Skimmed Milk Powder' || grp === 'Surplus' || subCode === 73) groupKey = 'skimmedMilkPowder';
       else groupKey = 'other';
 
       const targetGroup = productGroups[groupKey];

@@ -18,7 +18,7 @@ const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } });
 // Connect to MongoDB and seed Product Master sequentially to avoid startup races
 const dbInitPromise = (async () => {
   await connectDB();
-  await seedProductMaster();
+  await seedProductMaster(true);
 })();
 
 // Plain empty structure returned for dates with no data in the database
@@ -257,7 +257,9 @@ app.post('/api/parse-excel', upload.single('file'), async (req, res) => {
     const { productGroups, unmappedProducts } = parseMBSReport(file.buffer, masterMap);
 
     const elapsed = Date.now() - startTime;
-    console.log(`[parse-excel] Parsed MBS report in ${elapsed}ms`);
+    console.log(
+      `[parse-excel] Parsed MBS report in ${elapsed}ms | SMP OB=${productGroups.skimmedMilkPowder.totalOB} CB=${productGroups.skimmedMilkPowder.totalCB} | Condensed OB=${productGroups.condensedMilk.totalOB} CB=${productGroups.condensedMilk.totalCB} | Unmapped=${unmappedProducts.length}`
+    );
 
     // Build response data object with consolidated product groups
     const extractedData = {

@@ -186,6 +186,7 @@ export async function seedProductMaster(force = false) {
   activeSeedPromise = (async () => {
     try {
       if (mongoose.connection.readyState !== 1) {
+        activeSeedPromise = null;
         return;
       }
 
@@ -213,6 +214,16 @@ export async function seedProductMaster(force = false) {
           if (bulkRes.upsertedCount > 0) {
             console.log(`[ProductMaster] Added ${bulkRes.upsertedCount} missing default product mapping(s).`);
           }
+
+          // Ensure codes 165 and 5107 are not stuck in 'Other' group in existing production DBs
+          await ProductMaster.updateOne(
+            { productCode: 165, $or: [{ group: { $in: ['Other', '', null] } }, { subgrpCode: { $ne: 73 } }] },
+            { $set: { group: 'Skimmed Milk Powder', subgrpCode: 73, subgrpName: 'Surplus', unit: 'Kg' } }
+          );
+          await ProductMaster.updateOne(
+            { productCode: 5107, $or: [{ group: { $in: ['Other', '', null] } }, { subgrpCode: { $ne: 74 } }] },
+            { $set: { group: 'Condensed Milk', subgrpCode: 74, subgrpName: 'Condensed Milk', unit: 'Kg' } }
+          );
         }
       }
     } catch (err) {
