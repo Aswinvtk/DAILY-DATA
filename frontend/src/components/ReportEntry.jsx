@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  ArrowLeft, Upload, FileText, AlertTriangle, RefreshCw, Save, Check,
-  Plus, Trash2, Settings, Database, Layers, CheckCircle2, RotateCcw
+  ArrowLeft, Upload, AlertTriangle, RefreshCw, Save, Check,
+  Plus, Trash2, Settings, Database, Layers
 } from 'lucide-react';
+import { API_ORIGIN } from '../apiConfig';
 
 const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData, initialShowMasterModal, onCloseMasterModal, theme }) => {
   const [reportDate, setReportDate] = useState(selectedDate);
@@ -12,7 +13,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
   // Manual Milk Collection state
   const [wydCol, setWydCol] = useState(0);
   const [mdyCol, setMdyCol] = useState(0);
-  const [outsidePurchases, setOutsidePurchases] = useState([{ sourceUnit: 'MANDYA', quantity: 0 }]);
+  const [outsidePurchases, setOutsidePurchases] = useState([{ sourceUnit: '', quantity: 0 }]);
   const [stockOuts, setStockOuts] = useState([]);
   const [milkClosingStock, setMilkClosingStock] = useState(0);
 
@@ -33,20 +34,23 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
   const [editingItem, setEditingItem] = useState(null);
   const [subgrpFilter, setSubgrpFilter] = useState('ALL');
   const [searchMasterQuery, setSearchMasterQuery] = useState('');
+  const [masterFormError, setMasterFormError] = useState('');
   const [isAddingProduct, setIsAddingProduct] = useState(false);
+  const [useCustomSubgroup, setUseCustomSubgroup] = useState(false);
   const [newProduct, setNewProduct] = useState({
     productCode: '',
     productName: '',
-    subgrpCode: 1,
-    subgrpName: 'Milk Packets',
-    maingrpCode: 1,
-    maingrpName: 'Milk Packets',
+    subgrpCode: '',
+    subgrpName: '',
+    maingrpCode: 2,
+    maingrpName: 'Products',
+    group: '',
     shortName: '',
-    groupUnit: 'ltr',
+    groupUnit: 'kgs',
     groupNos: 1,
-    baseVal: 0.5,
-    groupValue: 0.5,
-    autoCalculateSku: true
+    baseVal: 1,
+    groupValue: 1,
+    autoCalculateSku: false
   });
 
   useEffect(() => {
@@ -63,8 +67,37 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
   const fileInputRef = useRef(null);
   const excelJustExtracted = useRef(false);
 
-  const apiHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-  const apiBase = `http://${apiHost}:5050`;
+  const apiBase = API_ORIGIN;
+
+  // Derive unique subgroups dynamically from the DB-loaded product master list
+  const dynamicSubgroups = useMemo(() => {
+    const map = new Map();
+    for (const item of productMasterList) {
+      const code = Number(item.subgrpCode);
+      if (!Number.isFinite(code)) continue;
+      if (!map.has(code)) {
+        map.set(code, {
+          code,
+          name: item.subgrpName || `Subgroup ${code}`,
+          maingrpCode: Number(item.maingrpCode) || 2,
+          maingrpName: item.maingrpName || 'Products',
+          defaultUnit: item.groupUnit || 'kgs',
+          group: item.group || item.subgrpName || 'Other'
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.code - b.code);
+  }, [productMasterList]);
+
+  // Convert group label to camelCase key matching backend/productMaster.js
+  const toGroupKey = (label) => {
+    const cleaned = String(label || 'Other').trim().replace(/[^a-zA-Z0-9\s]+/g, ' ').trim();
+    if (!cleaned) return 'other';
+    return cleaned
+      .split(/\s+/)
+      .map((w, idx) => (idx === 0 ? w.toLowerCase() : w.toLowerCase().charAt(0).toUpperCase() + w.slice(1)))
+      .join('');
+  };
 
   // Fetch Product Master Mappings
   const fetchProductMaster = async () => {
@@ -115,30 +148,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       );
 
       if (hasPopulatedGroups) {
-        const normalized = {
-          milk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-          curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          butter: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          paneer: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          peda: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          palada: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          gheeBiscuit: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          condensedMilk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-          ...incomingGroups
-        };
-        // Ensure code 165 (SMP) is removed from any other group besides skimmedMilkPowder
-        Object.keys(normalized).forEach(k => {
-          if (k !== 'skimmedMilkPowder' && Array.isArray(normalized[k]?.products)) {
-            normalized[k] = {
-              ...normalized[k],
-              products: normalized[k].products.filter(p => Number(p.code) !== 165)
-            };
-          }
-        });
-        setMbsProductGroups(normalized);
+        setMbsProductGroups({ ...incomingGroups });
       } else {
         setMbsProductGroups(null);
       }
@@ -184,58 +194,49 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
     setOutsidePurchases(updated);
   };
 
-  // Helper function to build default empty product groups from product master list if no excel uploaded
+  // Build editable product groups dynamically from DB-loaded product master list
   const buildDefaultProductGroups = (masterList) => {
-    const groupKeyMap = {
-      'Milk': 'milk',
-      'Curd': 'curd',
-      'Ghee': 'ghee',
-      'Butter': 'butter',
-      'Paneer': 'paneer',
-      'Peda': 'peda',
-      'Palada': 'palada',
-      'Ghee Biscuit': 'gheeBiscuit',
-      'Condensed Milk': 'condensedMilk',
-      'Skimmed Milk Powder': 'skimmedMilkPowder',
-      'Surplus': 'skimmedMilkPowder',
-      'Other': 'other'
-    };
-
-    const result = {
-      milk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-      curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      butter: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      paneer: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      peda: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      palada: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      gheeBiscuit: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      condensedMilk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
-      other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] }
-    };
+    const result = {};
 
     if (Array.isArray(masterList)) {
       masterList.forEach(item => {
-        const key = groupKeyMap[item.group] || (Number(item.subgrpCode) === 73 ? 'skimmedMilkPowder' : Number(item.subgrpCode) === 74 ? 'condensedMilk' : 'other');
-        if (result[key]) {
-          const factor = (item.groupValue !== undefined && item.groupValue !== null)
-            ? Number(item.groupValue)
-            : (Number(item.packSizeMultiplier) || 1.0);
-          result[key].products.push({
-            code: item.productCode,
-            name: item.productName,
-            packSize: factor,
-            obPack: 0,
-            obConverted: 0,
-            prodNetPack: 0,
-            prodNetConverted: 0,
-            invQtyPack: 0,
-            invQtyConverted: 0,
-            cbPack: 0,
-            cbConverted: 0
-          });
+        const rawGroup = String(item.group || item.subgrpName || 'Other').trim();
+        const key = toGroupKey(rawGroup);
+        const subName = String(item.subgrpName || '').trim();
+        const unit = item.unit || (String(item.groupUnit || '').toLowerCase() === 'ltr' ? 'L' : 'Kg');
+        const isUsage = subName.toLowerCase() === 'surplus';
+
+        if (!result[key]) {
+          result[key] = {
+            totalOB: 0,
+            totalNetProd: 0,
+            totalInvQty: 0,
+            totalCB: 0,
+            unit,
+            groupName: rawGroup,
+            subgrpName: subName,
+            isUsage,
+            products: []
+          };
         }
+
+        const factor = (item.groupValue !== undefined && item.groupValue !== null)
+          ? Number(item.groupValue)
+          : (Number(item.packSizeMultiplier) || 1.0);
+
+        result[key].products.push({
+          code: item.productCode,
+          name: item.productName,
+          packSize: factor,
+          obPack: 0,
+          obConverted: 0,
+          prodNetPack: 0,
+          prodNetConverted: 0,
+          invQtyPack: 0,
+          invQtyConverted: 0,
+          cbPack: 0,
+          cbConverted: 0
+        });
       });
     }
     return result;
@@ -342,9 +343,10 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         if (result.success && result.data) {
           const d = result.data;
           setMbsProductGroups(d.mbsProductGroups);
+          const groupCount = Object.keys(d.mbsProductGroups || {}).length;
           setUploadProgress([
             '✅ MBS Product Report processed successfully!',
-            '✅ Consolidated 11 Product Groups (Milk, Curd, Ghee, Butter, Paneer, Peda, Palada, Ghee Biscuit, Condensed Milk, Skimmed Milk Powder, Other)',
+            `✅ Consolidated ${groupCount} Product Group(s) from database mappings.`,
             '✅ Individual product variety sales mapped accurately.'
           ]);
         } else {
@@ -412,34 +414,15 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
     }
   };
 
-      // Subgroup Presets array matching PDF structure
-      const SUBGROUP_PRESETS = [
-        { code: 1, name: 'Milk Packets', maingrpCode: 1, maingrpName: 'Milk Packets', defaultUnit: 'ltr', group: 'Milk' },
-        { code: 2, name: 'Curd', maingrpCode: 1, maingrpName: 'Milk Packets', defaultUnit: 'kgs', group: 'Curd' },
-        { code: 3, name: 'Sambaram', maingrpCode: 1, maingrpName: 'Milk Packets', defaultUnit: 'ltr', group: 'Curd' },
-        { code: 51, name: 'Lassi', maingrpCode: 1, maingrpName: 'Milk Packets', defaultUnit: 'ltr', group: 'Curd' },
-        { code: 4, name: 'Peda', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Peda' },
-        { code: 5, name: 'Ghee', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Ghee' },
-        { code: 6, name: 'Butter', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Butter' },
-        { code: 7, name: 'Palada', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Palada' },
-        { code: 33, name: 'Paneer', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Paneer' },
-        { code: 38, name: 'Burfi', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Other' },
-        { code: 55, name: 'Biscuits', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Ghee Biscuit' },
-        { code: 73, name: 'Surplus', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Skimmed Milk Powder' },
-        { code: 74, name: 'Condensed Milk', maingrpCode: 2, maingrpName: 'Products', defaultUnit: 'kgs', group: 'Condensed Milk' }
-      ];
-
       // Conversion rule calculator:
-      // Rule 3: For Ghee (subgrp 5): sku = sku * 0.9 (all codes except 18)
-      // Rule 4: For Curd (subgrp 2): sku = sku * 1.03 (for liter items)
-      const calculateGroupValueFrontend = (subgrpCode, productCode, baseVal, groupUnit) => {
-        const codeNum = Number(productCode);
+      // - Ghee (subgrp 5): sku = sku * 0.9
+      // - Curd (subgrp 2): sku = sku * 1.03 (for liter items)
+      const calculateGroupValueFrontend = (subgrpCode, _productCode, baseVal, groupUnit) => {
         const val = Number(baseVal) || 0;
         const sCode = Number(subgrpCode);
         const unit = (groupUnit || '').toLowerCase();
 
         if (sCode === 5) {
-          if (codeNum === 18) return val; // Code 18 Ghee 15kg Tin without 0.9 multiplier
           return Number((val * 0.9).toFixed(4));
         }
         if (sCode === 2) {
@@ -451,55 +434,68 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         return val;
       };
 
-      const resolveDashboardGroup = (subCode, subName, fallback = 'Other') => {
-        const preset = SUBGROUP_PRESETS.find(p => p.code === Number(subCode));
-        if (preset) return preset.group;
-        const sLower = (subName || '').toLowerCase();
-        if (sLower.includes('surplus') || sLower.includes('smp') || sLower.includes('skimmed milk powder')) return 'Skimmed Milk Powder';
-        if (sLower.includes('condensed')) return 'Condensed Milk';
-        if (sLower.includes('milk')) return 'Milk';
-        if (sLower.includes('curd') || sLower.includes('sambaram') || sLower.includes('lassi')) return 'Curd';
-        if (sLower.includes('ghee') && !sLower.includes('biscuit')) return 'Ghee';
-        if (sLower.includes('butter')) return 'Butter';
-        if (sLower.includes('paneer')) return 'Paneer';
-        if (sLower.includes('peda')) return 'Peda';
-        if (sLower.includes('palada')) return 'Palada';
-        if (sLower.includes('biscuit')) return 'Ghee Biscuit';
-        return fallback;
+      const openAddProductForm = () => {
+        setMasterFormError('');
+        setEditingItem(null);
+        const firstSg = dynamicSubgroups[0];
+        setUseCustomSubgroup(!firstSg);
+        setNewProduct({
+          productCode: '',
+          productName: '',
+          subgrpCode: firstSg ? firstSg.code : '',
+          subgrpName: firstSg ? firstSg.name : '',
+          maingrpCode: firstSg ? firstSg.maingrpCode : 2,
+          maingrpName: firstSg ? firstSg.maingrpName : 'Products',
+          group: firstSg ? firstSg.group : '',
+          shortName: '',
+          groupUnit: firstSg ? firstSg.defaultUnit : 'kgs',
+          groupNos: 1,
+          baseVal: 1,
+          groupValue: 1,
+          autoCalculateSku: false
+        });
+        setIsAddingProduct(true);
       };
 
-      // Product Master save / add / delete / reset handlers
+      // Product Master save / add / delete handlers
       const handleCreateMasterItem = async (e) => {
         e.preventDefault();
-        if (!newProduct.productCode || !newProduct.productName) {
-          alert('Product Code and Product Name are required');
+        setMasterFormError('');
+        const codeNum = Number(newProduct.productCode);
+
+        if (newProduct.productCode === '' || !Number.isFinite(codeNum) || !newProduct.productName.trim()) {
+          setMasterFormError('Valid numeric Product Code and Product Name are required.');
           return;
         }
 
-        const codeNum = Number(newProduct.productCode);
-        const subCode = Number(newProduct.subgrpCode);
+        const dup = productMasterList.find(p => Number(p.productCode) === codeNum);
+        if (dup) {
+          const msg = `Product Code ${codeNum} already exists (${dup.productName}). Duplicate product codes are not allowed.`;
+          setMasterFormError(msg);
+          return;
+        }
+
+        const subCode = Number(newProduct.subgrpCode) || 1;
+        const resolvedSubName = (newProduct.subgrpName || '').trim() || `Subgroup ${subCode}`;
         const baseVal = Number(newProduct.baseVal !== undefined ? newProduct.baseVal : newProduct.groupValue);
         const calculatedValue = newProduct.autoCalculateSku
           ? calculateGroupValueFrontend(subCode, codeNum, baseVal, newProduct.groupUnit)
           : Number(newProduct.groupValue);
-
-        const preset = SUBGROUP_PRESETS.find(p => p.code === subCode);
-        const resolvedSubName = newProduct.subgrpName || (preset ? preset.name : 'Milk Packets');
 
         const payload = {
           productCode: codeNum,
           productName: newProduct.productName.trim(),
           subgrpCode: subCode,
           subgrpName: resolvedSubName,
-          maingrpCode: Number(newProduct.maingrpCode) || (preset ? preset.maingrpCode : 1),
-          maingrpName: newProduct.maingrpName || (preset ? preset.maingrpName : 'Milk Packets'),
+          maingrpCode: Number(newProduct.maingrpCode) || 2,
+          maingrpName: (newProduct.maingrpName || 'Products').trim(),
           shortName: (newProduct.shortName || '').trim(),
-          groupUnit: newProduct.groupUnit || 'ltr',
+          groupUnit: newProduct.groupUnit || 'kgs',
           groupNos: Number(newProduct.groupNos) || 1,
           groupValue: calculatedValue,
           packSizeMultiplier: calculatedValue,
-          group: resolveDashboardGroup(subCode, resolvedSubName, 'Other'),
-          unit: newProduct.groupUnit === 'kgs' ? 'Kg' : 'L'
+          group: (newProduct.group || resolvedSubName || 'Other').trim(),
+          unit: (newProduct.groupUnit === 'ltr' || newProduct.groupUnit === 'l') ? 'L' : 'Kg'
         };
 
         try {
@@ -508,38 +504,28 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
+          const data = await res.json();
           if (res.ok) {
+            setMasterFormError('');
             setIsAddingProduct(false);
-            setNewProduct({
-              productCode: '',
-              productName: '',
-              subgrpCode: 1,
-              subgrpName: 'Milk Packets',
-              maingrpCode: 1,
-              maingrpName: 'Milk Packets',
-              shortName: '',
-              groupUnit: 'ltr',
-              groupNos: 1,
-              baseVal: 0.5,
-              groupValue: 0.5,
-              autoCalculateSku: true
-            });
-            fetchProductMaster();
+            await fetchProductMaster();
           } else {
-            const errData = await res.json();
-            alert(errData.error || 'Failed to save product master item');
+            setMasterFormError(data.error || 'Failed to save product master item.');
           }
         } catch (err) {
           console.error('Error creating master item:', err);
+          setMasterFormError('Network error while saving product.');
         }
       };
 
       const handleSaveMasterItem = async (e) => {
         e.preventDefault();
+        setMasterFormError('');
         if (!editingItem || !editingItem.productCode || !editingItem.productName) return;
 
+        const origCode = Number(editingItem.originalProductCode ?? editingItem.productCode);
         const codeNum = Number(editingItem.productCode);
-        const subCode = Number(editingItem.subgrpCode);
+        const subCode = Number(editingItem.subgrpCode) || 1;
         const baseVal = Number(editingItem.baseVal !== undefined ? editingItem.baseVal : editingItem.groupValue);
 
         let calcVal = Number(editingItem.groupValue);
@@ -547,30 +533,37 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           calcVal = calculateGroupValueFrontend(subCode, codeNum, baseVal, editingItem.groupUnit);
         }
 
+        const resolvedSubName = (editingItem.subgrpName || '').trim() || `Subgroup ${subCode}`;
         const payload = {
           ...editingItem,
           productCode: codeNum,
           subgrpCode: subCode,
-          maingrpCode: Number(editingItem.maingrpCode) || (subCode <= 3 || subCode === 51 ? 1 : 2),
+          subgrpName: resolvedSubName,
+          maingrpCode: Number(editingItem.maingrpCode) || 2,
           groupNos: Number(editingItem.groupNos) || 1,
           groupValue: calcVal,
           packSizeMultiplier: calcVal,
-          group: resolveDashboardGroup(subCode, editingItem.subgrpName, editingItem.group),
-          unit: editingItem.groupUnit === 'kgs' ? 'Kg' : 'L'
+          group: (editingItem.group || resolvedSubName || 'Other').trim(),
+          unit: (editingItem.groupUnit === 'ltr' || editingItem.groupUnit === 'l') ? 'L' : 'Kg'
         };
 
         try {
-          const res = await fetch(`${apiBase}/api/product-master`, {
-            method: 'POST',
+          const res = await fetch(`${apiBase}/api/product-master/${origCode}`, {
+            method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
+          const data = await res.json();
           if (res.ok) {
+            setMasterFormError('');
             setEditingItem(null);
-            fetchProductMaster();
+            await fetchProductMaster();
+          } else {
+            setMasterFormError(data.error || 'Failed to update product master item.');
           }
         } catch (err) {
           console.error('Failed to save master item:', err);
+          setMasterFormError('Network error while updating product.');
         }
       };
 
@@ -583,19 +576,6 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           }
         } catch (err) {
           console.error('Failed to delete master item:', err);
-        }
-      };
-
-      const handleResetMaster = async () => {
-        if (!window.confirm('Reset all Product Master mappings to factory default product codes?')) return;
-        try {
-          const res = await fetch(`${apiBase}/api/product-master/reset`, { method: 'POST' });
-          if (res.ok) {
-            fetchProductMaster();
-            alert('Product Master mappings reset to default.');
-          }
-        } catch (err) {
-          console.error('Failed to reset master:', err);
         }
       };
 
@@ -903,20 +883,18 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                   {mbsProductGroups ? (
                     <div className="d-flex flex-column gap-4">
                       {Object.entries(mbsProductGroups).map(([gKey, gVal]) => {
-                        const groupTitleNames = {
-                          milk: 'Milk Group',
-                          curd: 'Curd Group',
-                          ghee: 'Ghee Group',
-                          butter: 'Butter Group',
-                          paneer: 'Paneer Group',
-                          peda: 'Peda Group',
-                          palada: 'Palada Group',
-                          gheeBiscuit: 'Ghee Biscuit Group',
-                          condensedMilk: 'Condensed Milk Group',
-                          skimmedMilkPowder: 'Surplus Group (Skimmed Milk Powder)',
-                          other: 'Other Products Group'
+                        const formatGroupTitle = () => {
+                          if (gVal?.subgrpName && String(gVal.subgrpName).toLowerCase() === 'surplus') {
+                            return `${gVal.subgrpName} Group (${gVal.groupName || 'Skimmed Milk Powder'})`;
+                          }
+                          if (gVal?.groupName) return `${gVal.groupName} Group`;
+                          const readable = gKey.length <= 3
+                            ? gKey.toUpperCase()
+                            : gKey.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase()).trim();
+                          return `${readable} Group`;
                         };
-                        const groupTitle = groupTitleNames[gKey] || `${gKey.toUpperCase()} Group`;
+                        const groupTitle = formatGroupTitle();
+                        const isUsageGroup = Boolean(gVal?.isUsage) || String(gVal?.subgrpName || '').toLowerCase() === 'surplus';
 
                         // Calculate total excel packs for summary display
                         const calcTotalPacks = (field) => (gVal.products || []).reduce((sum, p) => sum + (Number(p[field]) || 0), 0);
@@ -994,7 +972,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                           {/* Production Row */}
                                           <tr>
                                             <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
-                                              {gKey === 'skimmedMilkPowder' ? 'PRODUCTION (USAGE)' : 'PRODUCTION'}
+                                              {isUsageGroup ? 'PRODUCTION (USAGE)' : 'PRODUCTION'}
                                             </td>
                                             <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
                                               <input
@@ -1157,13 +1135,10 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                   <div className="d-flex gap-2">
                     <button
                       className="btn btn-sm fw-bold d-flex align-items-center gap-1"
-                      onClick={() => { setIsAddingProduct(true); setEditingItem(null); }}
+                      onClick={openAddProductForm}
                       style={{ background: '#16a34a', color: '#ffffff', border: 'none', borderRadius: '6px' }}
                     >
                       <Plus size={14} /> Add Product
-                    </button>
-                    <button className="btn btn-sm d-flex align-items-center gap-1" onClick={handleResetMaster} style={{ background: 'transparent', border: `1px solid ${t.cardBorder}`, color: t.dangerText, borderRadius: '6px' }}>
-                      <RotateCcw size={14} /> Reset Defaults
                     </button>
                     <button className="btn btn-sm" onClick={handleCloseMasterModal} style={{ background: t.pillBg, border: `1px solid ${t.cardBorder}`, color: t.headerText, borderRadius: '6px' }}>
                       Close
@@ -1174,7 +1149,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                 {/* Conversion Rule Info Banner */}
                 <div className="py-2 px-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-2" style={{ fontSize: '0.78rem', background: isDark ? 'rgba(56, 189, 248, 0.1)' : '#eff6ff', border: isDark ? '1px solid rgba(56, 189, 248, 0.25)' : '1px solid #bfdbfe', color: isDark ? '#38bdf8' : '#1d4ed8' }}>
                   <div className="d-flex align-items-center gap-3">
-                    <span>🧈 <strong>Ghee Rule (Subgroup 5):</strong> <code>sku = sku * 0.9</code> (All codes except Code 18)</span>
+                    <span>🧈 <strong>Ghee Rule (Subgroup 5):</strong> <code>sku = sku * 0.9</code></span>
                     <span>•</span>
                     <span>🥛 <strong>Curd Rule (Subgroup 2):</strong> <code>sku = sku * 1.03</code> (Liters conversion)</span>
                   </div>
@@ -1201,7 +1176,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                     >
                       All Subgroups ({productMasterList.length})
                     </button>
-                    {SUBGROUP_PRESETS.map(sg => {
+                    {dynamicSubgroups.map(sg => {
                       const count = productMasterList.filter(p => Number(p.subgrpCode) === sg.code).length;
                       const isActive = Number(subgrpFilter) === sg.code;
                       return (
@@ -1236,12 +1211,19 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                   </div>
                 </div>
 
+                {masterFormError && (
+                  <div className="alert alert-danger py-2 px-3 mb-3 d-flex align-items-center justify-content-between" style={{ fontSize: '0.8rem' }}>
+                    <span>⚠️ {masterFormError}</span>
+                    <button type="button" className="btn-close btn-sm" onClick={() => setMasterFormError('')} aria-label="Close" />
+                  </div>
+                )}
+
                 {/* Add Product Form */}
                 {isAddingProduct && (
                   <form onSubmit={handleCreateMasterItem} className="p-3 mb-3 rounded-3" style={{ background: t.sectionHeaderBg, border: `1px solid ${t.cardBorder}` }}>
                     <div className="d-flex align-items-center justify-content-between mb-2">
                       <h6 className="fw-bold mb-0" style={{ color: isDark ? '#4ade80' : '#16a34a' }}>➕ Add New Product Mapping</h6>
-                      <button type="button" className="btn btn-sm btn-link p-0 text-decoration-none" style={{ color: t.mutedText }} onClick={() => setIsAddingProduct(false)}>Cancel</button>
+                      <button type="button" className="btn btn-sm btn-link p-0 text-decoration-none" style={{ color: t.mutedText }} onClick={() => { setIsAddingProduct(false); setMasterFormError(''); }}>Cancel</button>
                     </div>
                     <div className="row g-2">
                       <div className="col-md-2">
@@ -1249,7 +1231,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                         <input
                           type="number"
                           required
-                          placeholder="e.g. 1535"
+                          placeholder="Enter unique code"
                           value={newProduct.productCode}
                           onChange={e => setNewProduct({ ...newProduct, productCode: e.target.value })}
                           className="form-control form-control-sm font-monospace"
@@ -1261,7 +1243,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                         <input
                           type="text"
                           required
-                          placeholder="e.g. Special Curd 500g"
+                          placeholder="Enter product name"
                           value={newProduct.productName}
                           onChange={e => setNewProduct({ ...newProduct, productName: e.target.value })}
                           className="form-control form-control-sm"
@@ -1269,39 +1251,48 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                         />
                       </div>
                       <div className="col-md-3">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgroup Preset</label>
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgroup (from DB)</label>
                         <select
-                          value={newProduct.subgrpCode}
+                          value={useCustomSubgroup ? '__CUSTOM__' : newProduct.subgrpCode}
                           onChange={e => {
+                            if (e.target.value === '__CUSTOM__') {
+                              setUseCustomSubgroup(true);
+                              setNewProduct({ ...newProduct, subgrpCode: '', subgrpName: '', group: '' });
+                              return;
+                            }
+                            setUseCustomSubgroup(false);
                             const code = Number(e.target.value);
-                            const preset = SUBGROUP_PRESETS.find(p => p.code === code);
-                            if (preset) {
+                            const sg = dynamicSubgroups.find(p => p.code === code);
+                            if (sg) {
                               setNewProduct({
                                 ...newProduct,
-                                subgrpCode: preset.code,
-                                subgrpName: preset.name,
-                                maingrpCode: preset.maingrpCode,
-                                maingrpName: preset.maingrpName,
-                                groupUnit: preset.defaultUnit
+                                subgrpCode: sg.code,
+                                subgrpName: sg.name,
+                                maingrpCode: sg.maingrpCode,
+                                maingrpName: sg.maingrpName,
+                                group: sg.group,
+                                groupUnit: sg.defaultUnit
                               });
                             }
                           }}
                           className="form-select form-select-sm"
                           style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
                         >
-                          {SUBGROUP_PRESETS.map(p => (
+                          {dynamicSubgroups.map(p => (
                             <option key={p.code} value={p.code}>{p.code}: {p.name}</option>
                           ))}
+                          <option value="__CUSTOM__">+ Add New Subgroup / Group</option>
                         </select>
                       </div>
                       <div className="col-md-3">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Short Name</label>
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Dashboard Group *</label>
                         <input
                           type="text"
-                          placeholder="e.g. SC500"
-                          value={newProduct.shortName}
-                          onChange={e => setNewProduct({ ...newProduct, shortName: e.target.value })}
-                          className="form-control form-control-sm font-monospace"
+                          required
+                          placeholder="e.g. SNP, Surplus, Butter"
+                          value={newProduct.group}
+                          onChange={e => setNewProduct({ ...newProduct, group: e.target.value })}
+                          className="form-control form-control-sm"
                           style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
                         />
                       </div>
@@ -1309,21 +1300,34 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
 
                     <div className="row g-2 mt-1 align-items-center">
                       <div className="col-md-2">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgrp Code</label>
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Short Name</label>
+                        <input
+                          type="text"
+                          placeholder="Optional short code"
+                          value={newProduct.shortName}
+                          onChange={e => setNewProduct({ ...newProduct, shortName: e.target.value })}
+                          className="form-control form-control-sm font-monospace"
+                          style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
+                        />
+                      </div>
+                      <div className="col-md-2">
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgrp Code *</label>
                         <input
                           type="number"
+                          required
                           value={newProduct.subgrpCode}
-                          onChange={e => setNewProduct({ ...newProduct, subgrpCode: Number(e.target.value) })}
+                          onChange={e => setNewProduct({ ...newProduct, subgrpCode: e.target.value === '' ? '' : Number(e.target.value) })}
                           className="form-control form-control-sm"
                           style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
                         />
                       </div>
                       <div className="col-md-2">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgrp Name</label>
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgrp Name *</label>
                         <input
                           type="text"
+                          required
                           value={newProduct.subgrpName}
-                          onChange={e => setNewProduct({ ...newProduct, subgrpName: e.target.value })}
+                          onChange={e => setNewProduct({ ...newProduct, subgrpName: e.target.value, group: useCustomSubgroup ? e.target.value : newProduct.group })}
                           className="form-control form-control-sm"
                           style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
                         />
@@ -1347,8 +1351,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           <option value={2}>2: Products</option>
                         </select>
                       </div>
-                      <div className="col-md-2">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Group Unit</label>
+                      <div className="col-md-1">
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Unit</label>
                         <select
                           value={newProduct.groupUnit}
                           onChange={e => setNewProduct({ ...newProduct, groupUnit: e.target.value })}
@@ -1369,7 +1373,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
                         />
                       </div>
-                      <div className="col-md-3">
+                      <div className="col-md-2">
                         <label style={{ fontSize: '0.7rem', color: t.labelText }}>Base SKU Vol / Wt</label>
                         <input
                           type="number"
@@ -1392,7 +1396,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           onChange={e => setNewProduct({ ...newProduct, autoCalculateSku: e.target.checked })}
                         />
                         <label className="form-check-label" htmlFor="autoCalculateCheckNew" style={{ fontSize: '0.75rem', color: t.infoText }}>
-                          Auto-apply Conversion Rules (Ghee <code>* 0.9</code> except 18, Curd <code>* 1.03</code>)
+                          Auto-apply Conversion Rules (Ghee <code>* 0.9</code>, Curd <code>* 1.03</code>)
                         </label>
                       </div>
                       <div className="d-flex align-items-center gap-3">
@@ -1414,12 +1418,12 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                   <form onSubmit={handleSaveMasterItem} className="p-3 mb-3 rounded-3" style={{ background: t.sectionHeaderBg, border: `1px solid ${t.cardBorder}` }}>
                     <div className="d-flex align-items-center justify-content-between mb-2">
                       <h6 className="fw-bold mb-0" style={{ color: t.infoText }}>✏️ Edit Product Master Mapping (Code: {editingItem.productCode})</h6>
-                      <button type="button" className="btn btn-sm btn-link p-0 text-decoration-none" style={{ color: t.mutedText }} onClick={() => setEditingItem(null)}>Cancel</button>
+                      <button type="button" className="btn btn-sm btn-link p-0 text-decoration-none" style={{ color: t.mutedText }} onClick={() => { setEditingItem(null); setMasterFormError(''); }}>Cancel</button>
                     </div>
                     <div className="row g-2">
                       <div className="col-md-2">
                         <label style={{ fontSize: '0.7rem', color: t.labelText }}>Code</label>
-                        <input type="number" value={editingItem.productCode} disabled className="form-control form-control-sm font-monospace" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
+                        <input type="number" value={editingItem.productCode} onChange={e => setEditingItem({ ...editingItem, productCode: e.target.value })} className="form-control form-control-sm font-monospace" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
                       </div>
                       <div className="col-md-4">
                         <label style={{ fontSize: '0.7rem', color: t.labelText }}>Product Name</label>
@@ -1430,12 +1434,16 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                         <input type="text" value={editingItem.subgrpName} onChange={e => setEditingItem({ ...editingItem, subgrpName: e.target.value })} className="form-control form-control-sm" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
                       </div>
                       <div className="col-md-3">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Short Name</label>
-                        <input type="text" value={editingItem.shortName || ''} onChange={e => setEditingItem({ ...editingItem, shortName: e.target.value })} className="form-control form-control-sm font-monospace" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Dashboard Group</label>
+                        <input type="text" value={editingItem.group || ''} onChange={e => setEditingItem({ ...editingItem, group: e.target.value })} className="form-control form-control-sm" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
                       </div>
                     </div>
 
                     <div className="row g-2 mt-1 align-items-center">
+                      <div className="col-md-2">
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Short Name</label>
+                        <input type="text" value={editingItem.shortName || ''} onChange={e => setEditingItem({ ...editingItem, shortName: e.target.value })} className="form-control form-control-sm font-monospace" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
+                      </div>
                       <div className="col-md-2">
                         <label style={{ fontSize: '0.7rem', color: t.labelText }}>Subgrp Code</label>
                         <input type="number" value={editingItem.subgrpCode} onChange={e => setEditingItem({ ...editingItem, subgrpCode: Number(e.target.value) })} className="form-control form-control-sm" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
@@ -1451,11 +1459,11 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           <option value="kgs">kgs</option>
                         </select>
                       </div>
-                      <div className="col-md-2">
-                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Group Nos</label>
+                      <div className="col-md-1">
+                        <label style={{ fontSize: '0.7rem', color: t.labelText }}>Nos</label>
                         <input type="number" value={editingItem.groupNos} onChange={e => setEditingItem({ ...editingItem, groupNos: e.target.value })} className="form-control form-control-sm" style={{ background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }} />
                       </div>
-                      <div className="col-md-4">
+                      <div className="col-md-3">
                         <label style={{ fontSize: '0.7rem', color: t.labelText }}>Group Value (SKU)</label>
                         <input
                           type="number"
@@ -1469,7 +1477,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                     </div>
 
                     <div className="d-flex justify-content-end gap-2 mt-2">
-                      <button type="button" className="btn btn-sm" onClick={() => setEditingItem(null)} style={{ background: t.pillBg, border: `1px solid ${t.cardBorder}`, color: t.headerText }}>Cancel</button>
+                      <button type="button" className="btn btn-sm" onClick={() => { setEditingItem(null); setMasterFormError(''); }} style={{ background: t.pillBg, border: `1px solid ${t.cardBorder}`, color: t.headerText }}>Cancel</button>
                       <button type="submit" className="btn btn-sm fw-bold" style={{ background: t.btnPrimaryBg, color: '#ffffff', border: 'none', borderRadius: '6px' }}>Update Mapping</button>
                     </div>
                   </form>
@@ -1509,7 +1517,6 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           const sCode = Number(item.subgrpCode);
                           const isGhee = sCode === 5;
                           const isCurd = sCode === 2;
-                          const isCode18 = Number(item.productCode) === 18;
 
                           return (
                             <tr key={item.productCode} style={{ borderBottom: `1px solid ${t.tableBorder}`, background: t.cardBg }}>
@@ -1528,13 +1535,10 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                               <td className="font-monospace text-center" style={{ color: t.mutedText }}>{item.groupNos}</td>
                               <td className="font-monospace fw-bold" style={{ fontSize: '0.82rem', color: isDark ? '#4ade80' : '#16a34a' }}>
                                 {item.groupValue}
-                                {isGhee && !isCode18 && (
+                                {isGhee && item.groupUnit === 'kgs' && Number(item.groupValue) < Number(item.groupNos || 1) && (
                                   <span className="badge ms-1" style={{ fontSize: '0.62rem', background: isDark ? '#382a10' : '#fef3c7', color: isDark ? '#fde047' : '#92400e' }}>0.9x</span>
                                 )}
-                                {isGhee && isCode18 && (
-                                  <span className="badge ms-1" style={{ fontSize: '0.62rem', background: isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe', color: t.infoText }}>Code 18 (No 0.9)</span>
-                                )}
-                                {isCurd && item.groupUnit === 'kgs' && item.groupValue !== 5 && item.groupValue !== 0.525 && item.groupValue !== 0.45 && (
+                                {isCurd && item.groupUnit === 'ltr' && (
                                   <span className="badge ms-1" style={{ fontSize: '0.62rem', background: isDark ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe', color: t.infoText }}>1.03x</span>
                                 )}
                               </td>
@@ -1543,7 +1547,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                   <button
                                     className="btn btn-sm p-1 py-0"
                                     style={{ fontSize: '0.7rem', background: 'transparent', border: `1px solid ${t.cardBorder}`, color: t.infoText }}
-                                    onClick={() => setEditingItem(item)}
+                                    onClick={() => { setMasterFormError(''); setIsAddingProduct(false); setEditingItem({ ...item, originalProductCode: item.productCode }); }}
                                   >
                                     Edit
                                   </button>

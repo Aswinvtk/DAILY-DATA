@@ -3,9 +3,7 @@ import Header from './components/Header';
 import SummarySection from './components/SummarySection';
 import Footer from './components/Footer';
 import ReportEntry from './components/ReportEntry';
-
-const API_HOST = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const API_BASE = `http://${API_HOST}:5050/api`;
+import { API_BASE } from './apiConfig';
 
 function App() {
   const [selectedDate, setSelectedDate] = useState(() => {

@@ -89,19 +89,11 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   // Total milk collected = WYD + MDY ONLY
   const totalCollected = wydCol + mdyCol;
 
-  // Extract MBS Consolidated Product Groups
+  // Extract MBS Consolidated Product Groups dynamically from DB payload
   const groups = data?.mbsProductGroups || {};
   const milkGroup = groups.milk || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.milkSale?.total || 0, totalCB: 0 };
   const curdGroup = groups.curd || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.curdSale?.total || 0, totalCB: 0 };
   const gheeGroup = groups.ghee || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.gheeNetSale || 0, totalCB: 0 };
-
-  const butterGroup = groups.butter || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.butterNetSale || 0, totalCB: 0 };
-  const paneerGroup = groups.paneer || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.paneerNetSale || 0, totalCB: 0 };
-  const pedaGroup = groups.peda || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.pedaNetSale || 0, totalCB: 0 };
-  const paladaGroup = groups.palada || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.paladaNetSale || 0, totalCB: 0 };
-  const gheeBiscuitGroup = groups.gheeBiscuit || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.gheeBiscuitNetSale || 0, totalCB: 0 };
-  const condensedMilkGroup = groups.condensedMilk || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.condensedMilkNetSale || 0, totalCB: 0 };
-  const skimmedMilkPowderGroup = groups.skimmedMilkPowder || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.skimmedMilkPowderNetSale || 0, totalCB: 0 };
 
   const milkProd = Number(milkGroup.totalNetProd || 0);
   const milkSale = Number(milkGroup.totalInvQty || 0);
@@ -111,6 +103,15 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
 
   const gheeProd = Number(gheeGroup.totalNetProd || 0);
   const gheeSale = Number(gheeGroup.totalInvQty || 0);
+
+  const hasAnyGroupActivity = Object.values(groups).some(g =>
+    g && (
+      Number(g.totalOB || 0) !== 0 ||
+      Number(g.totalNetProd || 0) !== 0 ||
+      Number(g.totalInvQty || 0) !== 0 ||
+      Number(g.totalCB || 0) !== 0
+    )
+  );
 
   // Check if date has no data
   const isNoData = !data || data.status === 'No Data' || (
@@ -124,14 +125,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     curdSale === 0 &&
     gheeProd === 0 &&
     gheeSale === 0 &&
-    Number(condensedMilkGroup.totalOB || 0) === 0 &&
-    Number(condensedMilkGroup.totalNetProd || 0) === 0 &&
-    Number(condensedMilkGroup.totalInvQty || 0) === 0 &&
-    Number(condensedMilkGroup.totalCB || 0) === 0 &&
-    Number(skimmedMilkPowderGroup.totalOB || 0) === 0 &&
-    Number(skimmedMilkPowderGroup.totalNetProd || 0) === 0 &&
-    Number(skimmedMilkPowderGroup.totalInvQty || 0) === 0 &&
-    Number(skimmedMilkPowderGroup.totalCB || 0) === 0
+    !hasAnyGroupActivity
   );
 
   // Empty-state card
@@ -163,16 +157,39 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   const wydPct = wydMdyTotal > 0 ? Math.round((wydCol / wydMdyTotal) * 100) : 0;
   const mdyPct = wydMdyTotal > 0 ? (100 - wydPct) : 0;
 
-  // Products List for bottom table
-  const productsList = [
-    { name: 'Butter', unit: 'Kg', group: butterGroup },
-    { name: 'Paneer', unit: 'Kg', group: paneerGroup },
-    { name: 'Peda', unit: 'Kg', group: pedaGroup },
-    { name: 'Palada', unit: 'Kg', group: paladaGroup },
-    { name: 'Ghee biscuit', unit: 'Kg', group: gheeBiscuitGroup },
-    { name: 'Condensed milk', unit: 'Kg', group: condensedMilkGroup },
-    { name: 'Skimmed Milk Powder', unit: 'Kg', group: skimmedMilkPowderGroup, productionSuffix: '(usage)' }
-  ];
+  // Format camelCase group keys into readable titles when groupName wasn't explicitly saved
+  const formatGroupLabel = (key, groupObj) => {
+    if (groupObj?.groupName) return groupObj.groupName;
+    if (key.length <= 3) return key.toUpperCase();
+    return key
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, s => s.toUpperCase())
+      .trim();
+  };
+
+  // Build bottom "Products Details" list dynamically from saved DB mbsProductGroups (excluding Row 2 cards: milk, curd, ghee)
+  const detailCardKeys = new Set(['milk', 'curd', 'ghee']);
+  const productsList = Object.entries(groups)
+    .filter(([key, grp]) => {
+      if (!grp || detailCardKeys.has(key)) return false;
+      // Omit empty catch-all "other" bucket if it has no products or activity
+      if (key === 'other') {
+        const hasActivity = Number(grp.totalOB || 0) !== 0 || Number(grp.totalNetProd || 0) !== 0 || Number(grp.totalInvQty || 0) !== 0 || Number(grp.totalCB || 0) !== 0;
+        const hasProducts = Array.isArray(grp.products) && grp.products.length > 0;
+        return hasActivity || hasProducts;
+      }
+      return true;
+    })
+    .map(([key, grp]) => {
+      const isUsageGroup = Boolean(grp.isUsage) || String(grp.subgrpName || '').toLowerCase() === 'surplus';
+      return {
+        key,
+        name: formatGroupLabel(key, grp),
+        unit: grp.unit || 'Kg',
+        group: grp,
+        productionSuffix: isUsageGroup ? '(usage)' : ''
+      };
+    });
 
   return (
     <div className="milma-dashboard-content">

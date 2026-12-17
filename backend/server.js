@@ -4,8 +4,8 @@ import dotenv from 'dotenv';
 import multer from 'multer';
 import connectDB from './db.js';
 import DailyOperations, { AlertItem } from './model.js';
-import { parseMBSReport, parseWayanadExcel } from './excelParser.js';
-import { ProductMaster, getProductMasterMap, seedProductMaster, DEFAULT_PRODUCT_MAPPINGS, calculateSkuGroupValue } from './productMaster.js';
+import { parseMBSReport } from './excelParser.js';
+import { ProductMaster, getProductMasterMap, calculateSkuGroupValue } from './productMaster.js';
 
 dotenv.config();
 
@@ -15,10 +15,10 @@ app.use(express.json());
 
 const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } });
 
-// Connect to MongoDB and seed Product Master sequentially to avoid startup races
+// Connect to MongoDB and ensure unique index on ProductMaster.productCode
 const dbInitPromise = (async () => {
   await connectDB();
-  await seedProductMaster(true);
+  await ProductMaster.syncIndexes();
 })();
 
 // Plain empty structure returned for dates with no data in the database
@@ -49,19 +49,7 @@ const createEmptyData = (dateStr) => {
     receivedAtDockWyd: 0,
     receivedAtDockMdy: 0,
     products: [],
-    mbsProductGroups: {
-      milk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-      curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-      ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
-      butter: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      paneer: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      peda: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      palada: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      gheeBiscuit: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      condensedMilk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 },
-      other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0 }
-    },
+    mbsProductGroups: {},
     excelFileName: '',
     uploadedBy: '',
     createdBy: '',
@@ -79,10 +67,8 @@ const getYesterdayClosingStock = async (dateStr) => {
     const yesterdayDoc = await DailyOperations.findOne({ date: yesterdayDateStr });
     if (yesterdayDoc) {
       return yesterdayDoc.milkClosingStock || 0;
-    } else {
-      if (dateStr === '2026-04-28') return 250500;
-      return 0;
     }
+    return 0;
   } catch (error) {
     console.error('Error in getYesterdayClosingStock:', error);
     return 0;
@@ -116,11 +102,57 @@ app.get('/api/operations', async (req, res) => {
 // PRODUCT MASTER API ENDPOINTS
 // ==========================================
 
-// GET product master mappings
+// Shared helper to normalize ProductMaster payloads without hardcoded product lookups
+function buildProductMasterFields(body) {
+  const {
+    productCode, productName, subgrpCode, subgrpName,
+    maingrpCode, maingrpName, shortName, groupUnit, groupNos, groupValue,
+    group, unit, packSizeMultiplier, autoCalculateSku
+  } = body;
+
+  const codeNum = Number(productCode);
+  const subCode = Number(subgrpCode) || 1;
+  const sName = String(subgrpName || 'General').trim();
+  const mainCode = Number(maingrpCode) || 2;
+  const mName = String(maingrpName || 'Products').trim();
+  const sShort = String(shortName || '').trim();
+  const gUnit = String(groupUnit || 'kgs').trim().toLowerCase();
+  const gNos = Number(groupNos) || 1;
+
+  let finalGroupValue = Number(groupValue);
+  if (isNaN(finalGroupValue) || autoCalculateSku) {
+    finalGroupValue = calculateSkuGroupValue({
+      subgrpCode: subCode,
+      subgrpName: sName,
+      productCode: codeNum,
+      baseValue: Number(packSizeMultiplier) || Number(groupValue) || 1.0,
+      groupUnit: gUnit
+    });
+  }
+
+  const dashGroup = String(group || sName || 'Other').trim();
+
+  return {
+    productCode: codeNum,
+    productName: String(productName).trim(),
+    subgrpCode: subCode,
+    subgrpName: sName,
+    maingrpCode: mainCode,
+    maingrpName: mName,
+    shortName: sShort,
+    groupUnit: gUnit,
+    groupNos: gNos,
+    groupValue: finalGroupValue,
+    group: dashGroup,
+    unit: unit || (gUnit === 'ltr' || gUnit === 'l' ? 'L' : 'Kg'),
+    packSizeMultiplier: finalGroupValue
+  };
+}
+
+// GET product master mappings strictly from DB
 app.get('/api/product-master', async (req, res) => {
   try {
     await dbInitPromise;
-    await seedProductMaster();
     const items = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 });
     res.json(items);
   } catch (error) {
@@ -129,87 +161,87 @@ app.get('/api/product-master', async (req, res) => {
   }
 });
 
-// POST add or update product master item
+// POST create new product master item (rejects duplicate productCode)
 app.post('/api/product-master', async (req, res) => {
   try {
-    const { 
-      productCode, productName, subgrpCode, subgrpName, 
-      maingrpCode, maingrpName, shortName, groupUnit, groupNos, groupValue,
-      group, unit, packSizeMultiplier, autoCalculateSku 
-    } = req.body;
+    await dbInitPromise;
+    const { productCode, productName } = req.body;
+    const codeNum = Number(productCode);
 
-    if (!productCode || !productName) {
-      return res.status(400).json({ error: 'productCode and productName are required' });
+    if (productCode === undefined || productCode === null || productCode === '' || !Number.isFinite(codeNum) || !productName || !String(productName).trim()) {
+      return res.status(400).json({ error: 'Valid numeric productCode and productName are required' });
     }
 
-    const codeNum = Number(productCode);
-    const subCode = Number(subgrpCode) || 1;
-    const sName = (subgrpName || 'Milk Packets').trim();
-    const mainCode = Number(maingrpCode) || (subCode <= 3 || subCode === 51 ? 1 : 2);
-    const mName = (maingrpName || (mainCode === 1 ? 'Milk Packets' : 'Products')).trim();
-    const sShort = (shortName || '').trim();
-    const gUnit = (groupUnit || 'ltr').trim().toLowerCase();
-    const gNos = Number(groupNos) || 1;
-
-    let finalGroupValue = Number(groupValue);
-    if (isNaN(finalGroupValue) || autoCalculateSku) {
-      finalGroupValue = calculateSkuGroupValue({
-        subgrpCode: subCode,
-        subgrpName: sName,
-        productCode: codeNum,
-        baseValue: Number(packSizeMultiplier) || Number(groupValue) || 1.0,
-        groupUnit: gUnit
+    const existing = await ProductMaster.findOne({ productCode: codeNum }).lean();
+    if (existing) {
+      return res.status(409).json({
+        error: `Product Code ${codeNum} already exists (${existing.productName}). Duplicate product codes are not allowed.`
       });
     }
 
-    // Determine dashboard group key
-    let dashGroup = group;
-    if (!dashGroup) {
-      if (subCode === 1) dashGroup = 'Milk';
-      else if (subCode === 2 || subCode === 3 || subCode === 51) dashGroup = 'Curd';
-      else if (subCode === 5) dashGroup = 'Ghee';
-      else if (subCode === 6) dashGroup = 'Butter';
-      else if (subCode === 33) dashGroup = 'Paneer';
-      else if (subCode === 4) dashGroup = 'Peda';
-      else if (subCode === 7) dashGroup = 'Palada';
-      else if (subCode === 55) dashGroup = 'Ghee Biscuit';
-      else if (subCode === 73 || sName.toLowerCase().includes('surplus')) dashGroup = 'Skimmed Milk Powder';
-      else if (subCode === 74 || sName.toLowerCase().includes('condensed')) dashGroup = 'Condensed Milk';
-      else dashGroup = 'Other';
+    const fields = buildProductMasterFields(req.body);
+    const created = await ProductMaster.create(fields);
+    res.status(201).json({ success: true, item: created });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        error: `Product Code ${req.body.productCode} already exists. Duplicate product codes are not allowed.`
+      });
+    }
+    console.error('Error creating product master item:', error);
+    res.status(500).json({ error: 'Failed to save product master item' });
+  }
+});
+
+// PUT update existing product master item by productCode
+app.put('/api/product-master/:code', async (req, res) => {
+  try {
+    await dbInitPromise;
+    const originalCode = Number(req.params.code);
+    const { productCode, productName } = req.body;
+    const nextCode = Number(productCode !== undefined ? productCode : originalCode);
+
+    if (!Number.isFinite(nextCode) || !productName || !String(productName).trim()) {
+      return res.status(400).json({ error: 'Valid numeric productCode and productName are required' });
     }
 
+    const existingOriginal = await ProductMaster.findOne({ productCode: originalCode }).lean();
+    if (!existingOriginal) {
+      return res.status(404).json({ error: `Product Code ${originalCode} was not found.` });
+    }
+
+    if (nextCode !== originalCode) {
+      const collision = await ProductMaster.findOne({ productCode: nextCode }).lean();
+      if (collision) {
+        return res.status(409).json({
+          error: `Product Code ${nextCode} already exists (${collision.productName}). Duplicate product codes are not allowed.`
+        });
+      }
+    }
+
+    const fields = buildProductMasterFields({ ...req.body, productCode: nextCode });
     const updated = await ProductMaster.findOneAndUpdate(
-      { productCode: codeNum },
-      { 
-        $set: { 
-          productCode: codeNum, 
-          productName: productName.trim(), 
-          subgrpCode: subCode,
-          subgrpName: sName,
-          maingrpCode: mainCode,
-          maingrpName: mName,
-          shortName: sShort,
-          groupUnit: gUnit,
-          groupNos: gNos,
-          groupValue: finalGroupValue,
-          group: dashGroup, 
-          unit: unit || (gUnit === 'kgs' ? 'Kg' : 'L'), 
-          packSizeMultiplier: finalGroupValue 
-        } 
-      },
-      { new: true, upsert: true }
+      { productCode: originalCode },
+      { $set: fields },
+      { new: true }
     );
 
     res.json({ success: true, item: updated });
   } catch (error) {
-    console.error('Error saving product master item:', error);
-    res.status(500).json({ error: 'Failed to save product master item' });
+    if (error.code === 11000) {
+      return res.status(409).json({
+        error: `Product Code ${req.body.productCode} already exists. Duplicate product codes are not allowed.`
+      });
+    }
+    console.error('Error updating product master item:', error);
+    res.status(500).json({ error: 'Failed to update product master item' });
   }
 });
 
 // DELETE product master item
 app.delete('/api/product-master/:code', async (req, res) => {
   try {
+    await dbInitPromise;
     const codeNum = Number(req.params.code);
     await ProductMaster.deleteOne({ productCode: codeNum });
     const items = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 });
@@ -217,19 +249,6 @@ app.delete('/api/product-master/:code', async (req, res) => {
   } catch (error) {
     console.error('Error deleting product master item:', error);
     res.status(500).json({ error: 'Failed to delete product master item' });
-  }
-});
-
-// POST reset product master to defaults
-app.post('/api/product-master/reset', async (req, res) => {
-  try {
-    await ProductMaster.deleteMany({});
-    await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS);
-    const items = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 });
-    res.json({ success: true, items });
-  } catch (error) {
-    console.error('Error resetting product master:', error);
-    res.status(500).json({ error: 'Failed to reset product master' });
   }
 });
 
@@ -257,24 +276,20 @@ app.post('/api/parse-excel', upload.single('file'), async (req, res) => {
     const { productGroups, unmappedProducts } = parseMBSReport(file.buffer, masterMap);
 
     const elapsed = Date.now() - startTime;
+    const groupSummary = Object.entries(productGroups)
+      .map(([k, g]) => `${k}(${g.products.length})`)
+      .join(', ');
     console.log(
-      `[parse-excel] Parsed MBS report in ${elapsed}ms | SMP OB=${productGroups.skimmedMilkPowder.totalOB} CB=${productGroups.skimmedMilkPowder.totalCB} | Condensed OB=${productGroups.condensedMilk.totalOB} CB=${productGroups.condensedMilk.totalCB} | Unmapped=${unmappedProducts.length}`
+      `[parse-excel] Parsed MBS report in ${elapsed}ms | Groups: [${groupSummary}] | Unmapped=${unmappedProducts.length}`
     );
 
-    // Build response data object with consolidated product groups
+    // Build response data object dynamically from parsed DB-mapped groups
     const extractedData = {
       date: extractedDate,
       mbsProductGroups: productGroups,
-      milkSale: { total: productGroups.milk.totalInvQty, categories: [] },
-      curdSale: { total: productGroups.curd.totalInvQty, categories: [] },
-      gheeNetSale: productGroups.ghee.totalInvQty,
-      butterNetSale: productGroups.butter.totalInvQty,
-      paneerNetSale: productGroups.paneer.totalInvQty,
-      pedaNetSale: productGroups.peda.totalInvQty,
-      paladaNetSale: productGroups.palada.totalInvQty,
-      gheeBiscuitNetSale: productGroups.gheeBiscuit.totalInvQty,
-      condensedMilkNetSale: productGroups.condensedMilk.totalInvQty,
-      skimmedMilkPowderNetSale: productGroups.skimmedMilkPowder.totalInvQty,
+      milkSale: { total: productGroups.milk?.totalInvQty || 0, categories: [] },
+      curdSale: { total: productGroups.curd?.totalInvQty || 0, categories: [] },
+      gheeNetSale: productGroups.ghee?.totalInvQty || 0,
       excelFileName: file.originalname,
       uploadedAt: new Date(),
       uploadedBy: 'Admin',

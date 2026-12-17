@@ -98,19 +98,10 @@ const DailyOperationsSchema = new mongoose.Schema({
     totalCollection: { type: Number, default: 0 }
   },
 
-  // Calculated Product Groups from MBS Excel
+  // Calculated Product Groups from MBS Excel / Product Master (dynamic keys per DB mapping)
   mbsProductGroups: {
-    milk: createMbsGroupFields('L'),
-    curd: createMbsGroupFields('Kg'),
-    ghee: createMbsGroupFields('Kg'),
-    butter: createMbsGroupFields('Kg'),
-    paneer: createMbsGroupFields('Kg'),
-    peda: createMbsGroupFields('Kg'),
-    palada: createMbsGroupFields('Kg'),
-    gheeBiscuit: createMbsGroupFields('Kg'),
-    condensedMilk: createMbsGroupFields('Kg'),
-    skimmedMilkPowder: createMbsGroupFields('Kg'),
-    other: createMbsGroupFields('Kg')
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
   },
 
   // Source File Information (Excel)
