@@ -115,7 +115,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       );
 
       if (hasPopulatedGroups) {
-        setMbsProductGroups({
+        const normalized = {
           milk: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'L', products: [] },
           curd: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
           ghee: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
@@ -128,7 +128,17 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           skimmedMilkPowder: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
           other: { totalOB: 0, totalNetProd: 0, totalInvQty: 0, totalCB: 0, unit: 'Kg', products: [] },
           ...incomingGroups
+        };
+        // Ensure code 165 (SMP) is removed from any other group besides skimmedMilkPowder
+        Object.keys(normalized).forEach(k => {
+          if (k !== 'skimmedMilkPowder' && Array.isArray(normalized[k]?.products)) {
+            normalized[k] = {
+              ...normalized[k],
+              products: normalized[k].products.filter(p => Number(p.code) !== 165)
+            };
+          }
         });
+        setMbsProductGroups(normalized);
       } else {
         setMbsProductGroups(null);
       }
@@ -966,7 +976,9 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                           </tr>
                                           {/* Production Row */}
                                           <tr>
-                                            <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>PRODUCTION</td>
+                                            <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
+                                              {gKey === 'skimmedMilkPowder' ? 'PRODUCTION (USAGE)' : 'PRODUCTION'}
+                                            </td>
                                             <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
                                               <input
                                                 type="number"

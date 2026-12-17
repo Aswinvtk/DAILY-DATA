@@ -215,10 +215,22 @@ export async function seedProductMaster(force = false) {
             console.log(`[ProductMaster] Added ${bulkRes.upsertedCount} missing default product mapping(s).`);
           }
 
-          // Ensure codes 165 and 5107 are not stuck in 'Other' group in existing production DBs
+          // Ensure code 165 belongs strictly to Surplus (73) and never any other subgroup
           await ProductMaster.updateOne(
-            { productCode: 165, $or: [{ group: { $in: ['Other', '', null] } }, { subgrpCode: { $ne: 73 } }] },
-            { $set: { group: 'Skimmed Milk Powder', subgrpCode: 73, subgrpName: 'Surplus', unit: 'Kg' } }
+            { productCode: 165 },
+            {
+              $set: {
+                productName: 'Skimmed Milk Powder',
+                subgrpCode: 73,
+                subgrpName: 'Surplus',
+                maingrpCode: 2,
+                maingrpName: 'Products',
+                shortName: 'SMP',
+                groupUnit: 'kgs',
+                group: 'Skimmed Milk Powder',
+                unit: 'Kg'
+              }
+            }
           );
           await ProductMaster.updateOne(
             { productCode: 5107, $or: [{ group: { $in: ['Other', '', null] } }, { subgrpCode: { $ne: 74 } }] },
@@ -257,7 +269,20 @@ export async function getProductMasterMap() {
     }
     const map = buildDefaultMap();
     for (const item of items) {
-      map.set(Number(item.productCode), item);
+      const code = Number(item.productCode);
+      if (code === 165) {
+        map.set(code, {
+          ...item,
+          subgrpCode: 73,
+          subgrpName: 'Surplus',
+          maingrpCode: 2,
+          maingrpName: 'Products',
+          group: 'Skimmed Milk Powder',
+          unit: 'Kg'
+        });
+      } else {
+        map.set(code, item);
+      }
     }
     return map;
   } catch (err) {

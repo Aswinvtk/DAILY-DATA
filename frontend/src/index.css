@@ -2166,6 +2166,13 @@ body {
   font-weight: 700;
 }
 
+.milma-usage-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--milma-text-muted);
+  margin-left: 0.25rem;
+}
+
 .milma-td-right {
   text-align: right;
 }

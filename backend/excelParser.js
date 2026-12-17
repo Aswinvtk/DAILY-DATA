@@ -67,8 +67,10 @@ export function parseMBSReport(buffer, productMasterMap) {
   let obColIdx = 3;
   let prodNetColIdx = 6;
   let invQtyColIdx = 10;
+  let othersColIdx = -1;
   let cbColIdx = 21;
   let headerRowIdx = -1;
+  let issuedForStartCol = -1;
 
   for (let i = 0; i < Math.min(15, rawRows.length); i++) {
     const row = rawRows[i];
@@ -83,15 +85,42 @@ export function parseMBSReport(buffer, productMasterMap) {
       else if (cell === 'ob') { obColIdx = j; foundOB = true; }
       else if (cell === 'net' && j >= 4) { prodNetColIdx = j; }
       else if (cell.includes('invoiced') || cell === 'inv qty') { invQtyColIdx = j; }
+      else if (cell === 'others' && j > 10) { othersColIdx = j; }
       else if (cell === 'cb') { cbColIdx = j; }
     }
     if (foundCode && foundOB) {
       nameColIdx = rowNameCol >= 0 ? rowNameCol : 2;
       headerRowIdx = i;
+
+      // Detect 'Issued For' section start from the parent header row above (or columns after Invoiced Qty)
+      if (i > 0 && Array.isArray(rawRows[i - 1])) {
+        const parentRow = rawRows[i - 1];
+        for (let j = 0; j < parentRow.length; j++) {
+          const pCell = String(parentRow[j] || '').toLowerCase().trim();
+          if (pCell.includes('issued for')) {
+            issuedForStartCol = j;
+            break;
+          }
+        }
+      }
+      if (issuedForStartCol === -1) {
+        const issuedSubHeaders = new Set(['product', 'rc', 'packing', 'melting', 'butter', 'drained', 'reprocessed']);
+        for (let j = invQtyColIdx + 1; j < cbColIdx; j++) {
+          const c = String(row[j] || '').toLowerCase().trim();
+          if (issuedSubHeaders.has(c)) {
+            issuedForStartCol = j;
+            break;
+          }
+        }
+      }
       break;
     }
   }
   if (nameColIdx === -1) nameColIdx = 2;
+  if (issuedForStartCol === -1) issuedForStartCol = 13;
+  const issuedForEndCol = othersColIdx > issuedForStartCol
+    ? othersColIdx - 1
+    : Math.max(issuedForStartCol, cbColIdx - 1);
 
   const startRow = headerRowIdx >= 0 ? headerRowIdx + 1 : 5;
   const unmappedProducts = [];
@@ -108,9 +137,19 @@ export function parseMBSReport(buffer, productMasterMap) {
 
     const pName = String(row[nameColIdx] || '').trim();
     const obPack = parseNum(row[obColIdx]);
-    const prodNetPack = parseNum(row[prodNetColIdx]);
+    let prodNetPack = parseNum(row[prodNetColIdx]);
     const invQtyPack = parseNum(row[invQtyColIdx]);
     const cbPack = parseNum(row[cbColIdx]);
+
+    // Sum 'Issued For' columns (Product, RC, Packing, Melting, Butter, Drained, Reprocessed)
+    let issuedForPack = 0;
+    for (let c = issuedForStartCol; c <= issuedForEndCol && c < row.length; c++) {
+      issuedForPack += parseNum(row[c]);
+    }
+    // For SMP (Code 165), take 'Issued For' value as Production (usage)
+    if (pCode === 165) {
+      prodNetPack = issuedForPack;
+    }
 
     // Lookup in Product Master Map
     const masterInfo = productMasterMap.get(pCode);

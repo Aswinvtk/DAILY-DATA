@@ -171,7 +171,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     { name: 'Palada', unit: 'Kg', group: paladaGroup },
     { name: 'Ghee biscuit', unit: 'Kg', group: gheeBiscuitGroup },
     { name: 'Condensed milk', unit: 'Kg', group: condensedMilkGroup },
-    { name: 'Skimmed Milk Powder', unit: 'Kg', group: skimmedMilkPowderGroup }
+    { name: 'Skimmed Milk Powder', unit: 'Kg', group: skimmedMilkPowderGroup, productionSuffix: '(usage)' }
   ];
 
   return (
@@ -453,6 +453,9 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
                     </td>
                     <td className="milma-td-num milma-val-prod">
                       <AnimatedNumber value={prod} maxDecimals={1} />
+                      {item.productionSuffix ? (
+                        <span className="milma-usage-tag">{item.productionSuffix}</span>
+                      ) : null}
                     </td>
                     <td className="milma-td-num milma-val-sale">
                       <AnimatedNumber value={sale} maxDecimals={1} />
