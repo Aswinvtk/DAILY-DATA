@@ -451,6 +451,23 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         return val;
       };
 
+      const resolveDashboardGroup = (subCode, subName, fallback = 'Other') => {
+        const preset = SUBGROUP_PRESETS.find(p => p.code === Number(subCode));
+        if (preset) return preset.group;
+        const sLower = (subName || '').toLowerCase();
+        if (sLower.includes('surplus') || sLower.includes('smp') || sLower.includes('skimmed milk powder')) return 'Skimmed Milk Powder';
+        if (sLower.includes('condensed')) return 'Condensed Milk';
+        if (sLower.includes('milk')) return 'Milk';
+        if (sLower.includes('curd') || sLower.includes('sambaram') || sLower.includes('lassi')) return 'Curd';
+        if (sLower.includes('ghee') && !sLower.includes('biscuit')) return 'Ghee';
+        if (sLower.includes('butter')) return 'Butter';
+        if (sLower.includes('paneer')) return 'Paneer';
+        if (sLower.includes('peda')) return 'Peda';
+        if (sLower.includes('palada')) return 'Palada';
+        if (sLower.includes('biscuit')) return 'Ghee Biscuit';
+        return fallback;
+      };
+
       // Product Master save / add / delete / reset handlers
       const handleCreateMasterItem = async (e) => {
         e.preventDefault();
@@ -467,12 +484,13 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           : Number(newProduct.groupValue);
 
         const preset = SUBGROUP_PRESETS.find(p => p.code === subCode);
+        const resolvedSubName = newProduct.subgrpName || (preset ? preset.name : 'Milk Packets');
 
         const payload = {
           productCode: codeNum,
           productName: newProduct.productName.trim(),
           subgrpCode: subCode,
-          subgrpName: newProduct.subgrpName || (preset ? preset.name : 'Milk Packets'),
+          subgrpName: resolvedSubName,
           maingrpCode: Number(newProduct.maingrpCode) || (preset ? preset.maingrpCode : 1),
           maingrpName: newProduct.maingrpName || (preset ? preset.maingrpName : 'Milk Packets'),
           shortName: (newProduct.shortName || '').trim(),
@@ -480,7 +498,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupNos: Number(newProduct.groupNos) || 1,
           groupValue: calculatedValue,
           packSizeMultiplier: calculatedValue,
-          group: preset ? preset.group : 'Other',
+          group: resolveDashboardGroup(subCode, resolvedSubName, 'Other'),
           unit: newProduct.groupUnit === 'kgs' ? 'Kg' : 'L'
         };
 
@@ -529,7 +547,6 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           calcVal = calculateGroupValueFrontend(subCode, codeNum, baseVal, editingItem.groupUnit);
         }
 
-        const preset = SUBGROUP_PRESETS.find(p => p.code === subCode);
         const payload = {
           ...editingItem,
           productCode: codeNum,
@@ -538,7 +555,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupNos: Number(editingItem.groupNos) || 1,
           groupValue: calcVal,
           packSizeMultiplier: calcVal,
-          group: preset ? preset.group : editingItem.group,
+          group: resolveDashboardGroup(subCode, editingItem.subgrpName, editingItem.group),
           unit: editingItem.groupUnit === 'kgs' ? 'Kg' : 'L'
         };
 
@@ -896,7 +913,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           palada: 'Palada Group',
                           gheeBiscuit: 'Ghee Biscuit Group',
                           condensedMilk: 'Condensed Milk Group',
-                          skimmedMilkPowder: 'Skimmed Milk Powder Group',
+                          skimmedMilkPowder: 'Surplus Group (Skimmed Milk Powder)',
                           other: 'Other Products Group'
                         };
                         const groupTitle = groupTitleNames[gKey] || `${gKey.toUpperCase()} Group`;

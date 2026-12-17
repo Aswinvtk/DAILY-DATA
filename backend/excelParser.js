@@ -80,8 +80,8 @@ export function parseMBSReport(buffer, productMasterMap) {
     for (let j = 0; j < row.length; j++) {
       const cell = String(row[j] || '').toLowerCase().trim();
       if (cell === 'code' || cell === 'product code') { codeColIdx = j; foundCode = true; }
-      // Match only the first 'Product' / 'Product Name' column so later 'Issued For -> Product' doesn't overwrite it
-      else if ((cell === 'product' || cell === 'product name') && rowNameCol === -1) { rowNameCol = j; }
+      // Match Product Name column strictly before OB so later 'Issued For -> Product' never overwrites it
+      else if (!foundOB && (cell === 'product' || cell === 'product name' || cell === 'product description' || cell === 'particulars' || cell === 'item name') && rowNameCol === -1) { rowNameCol = j; }
       else if (cell === 'ob') { obColIdx = j; foundOB = true; }
       else if (cell === 'net' && j >= 4) { prodNetColIdx = j; }
       else if (cell.includes('invoiced') || cell === 'inv qty') { invQtyColIdx = j; }
@@ -146,12 +146,8 @@ export function parseMBSReport(buffer, productMasterMap) {
     for (let c = issuedForStartCol; c <= issuedForEndCol && c < row.length; c++) {
       issuedForPack += parseNum(row[c]);
     }
-    // For SMP (Code 165), take 'Issued For' value as Production (usage)
-    if (pCode === 165) {
-      prodNetPack = issuedForPack;
-    }
 
-    // Lookup in Product Master Map
+    // Lookup in Product Master Map (driven by MongoDB Product Master / Add Product)
     const masterInfo = productMasterMap.get(pCode);
 
     if (masterInfo) {
@@ -160,19 +156,15 @@ export function parseMBSReport(buffer, productMasterMap) {
       const multiplier = (masterInfo.groupValue !== undefined && masterInfo.groupValue !== null && rawGroupVal > 0)
         ? rawGroupVal
         : (rawPackMult > 0 ? rawPackMult : 1.0);
-      const obConverted = obPack * multiplier;
-      const prodNetConverted = prodNetPack * multiplier;
-      const invQtyConverted = invQtyPack * multiplier;
-      const cbConverted = cbPack * multiplier;
 
-      // Map group string or subgrpName to key in productGroups object
+      // Map group string or subgrpName from Product Master to key in productGroups object
       let groupKey = null;
-      const grp = masterInfo.group || masterInfo.subgrpName || '';
-      const subNameLower = String(masterInfo.subgrpName || '').toLowerCase();
+      const grp = String(masterInfo.group || masterInfo.subgrpName || '').trim();
+      const subNameLower = String(masterInfo.subgrpName || '').trim().toLowerCase();
       const subCode = Number(masterInfo.subgrpCode);
 
-      if (pCode === 5107 || grp === 'Condensed Milk' || subCode === 74 || subNameLower === 'condensed milk') groupKey = 'condensedMilk';
-      else if (pCode === 165 || grp === 'Skimmed Milk Powder' || grp === 'Surplus' || subCode === 73 || subNameLower === 'surplus') groupKey = 'skimmedMilkPowder';
+      if (grp === 'Condensed Milk' || subCode === 74 || subNameLower.includes('condensed')) groupKey = 'condensedMilk';
+      else if (grp === 'Skimmed Milk Powder' || grp === 'Surplus' || subCode === 73 || subNameLower.includes('surplus')) groupKey = 'skimmedMilkPowder';
       else if (grp === 'Milk' || grp === 'Milk Packets' || subCode === 1) groupKey = 'milk';
       else if (grp === 'Curd' || grp === 'Sambaram' || grp === 'Lassi' || subCode === 2 || subCode === 3 || subCode === 51) groupKey = 'curd';
       else if (grp === 'Ghee' || subCode === 5) groupKey = 'ghee';
@@ -183,6 +175,16 @@ export function parseMBSReport(buffer, productMasterMap) {
       else if (grp === 'Ghee Biscuit' || grp === 'Biscuits' || subCode === 55) groupKey = 'gheeBiscuit';
       else groupKey = 'other';
 
+      // For Surplus subgroup (SMP), take 'Issued For' value as Production (usage)
+      const effectiveProdNetPack = groupKey === 'skimmedMilkPowder' ? issuedForPack : prodNetPack;
+
+      const obConverted = obPack * multiplier;
+      const prodNetConverted = effectiveProdNetPack * multiplier;
+      const invQtyConverted = invQtyPack * multiplier;
+      const cbConverted = cbPack * multiplier;
+
+      const validExcelName = (pName && isNaN(Number(pName))) ? pName : '';
+
       const targetGroup = productGroups[groupKey];
       if (targetGroup) {
         targetGroup.totalOB += obConverted;
@@ -192,11 +194,11 @@ export function parseMBSReport(buffer, productMasterMap) {
 
         targetGroup.products.push({
           code: pCode,
-          name: pName || masterInfo.productName,
+          name: validExcelName || masterInfo.productName,
           packSize: multiplier,
           obPack,
           obConverted,
-          prodNetPack,
+          prodNetPack: effectiveProdNetPack,
           prodNetConverted,
           invQtyPack,
           invQtyConverted,

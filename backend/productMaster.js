@@ -195,47 +195,12 @@ export async function seedProductMaster(force = false) {
         await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS, { ordered: false });
         console.log(`[ProductMaster] Successfully seeded ${DEFAULT_PRODUCT_MAPPINGS.length} default product code mappings.`);
       } else {
-        // Ensure all documents have subgroup fields updated
+        // Ensure legacy documents without subgroup schema fields are upgraded once
         const first = await ProductMaster.findOne().lean();
         if (!first || first.subgrpCode === undefined || first.groupValue === undefined) {
           await ProductMaster.deleteMany({});
           await ProductMaster.insertMany(DEFAULT_PRODUCT_MAPPINGS, { ordered: false });
           console.log(`[ProductMaster] Re-seeded product master with updated subgroup mappings.`);
-        } else {
-          // Safely upsert any newly added default products without overwriting custom edits
-          const ops = DEFAULT_PRODUCT_MAPPINGS.map(item => ({
-            updateOne: {
-              filter: { productCode: Number(item.productCode) },
-              update: { $setOnInsert: item },
-              upsert: true
-            }
-          }));
-          const bulkRes = await ProductMaster.bulkWrite(ops, { ordered: false });
-          if (bulkRes.upsertedCount > 0) {
-            console.log(`[ProductMaster] Added ${bulkRes.upsertedCount} missing default product mapping(s).`);
-          }
-
-          // Ensure code 165 belongs strictly to Surplus (73) and never any other subgroup
-          await ProductMaster.updateOne(
-            { productCode: 165 },
-            {
-              $set: {
-                productName: 'Skimmed Milk Powder',
-                subgrpCode: 73,
-                subgrpName: 'Surplus',
-                maingrpCode: 2,
-                maingrpName: 'Products',
-                shortName: 'SMP',
-                groupUnit: 'kgs',
-                group: 'Skimmed Milk Powder',
-                unit: 'Kg'
-              }
-            }
-          );
-          await ProductMaster.updateOne(
-            { productCode: 5107, $or: [{ group: { $in: ['Other', '', null] } }, { subgrpCode: { $ne: 74 } }] },
-            { $set: { group: 'Condensed Milk', subgrpCode: 74, subgrpName: 'Condensed Milk', unit: 'Kg' } }
-          );
         }
       }
     } catch (err) {
@@ -267,22 +232,10 @@ export async function getProductMasterMap() {
       await seedProductMaster(true);
       items = await ProductMaster.find().lean();
     }
-    const map = buildDefaultMap();
+    // Build map strictly from MongoDB ProductMaster (configured via Product Mapping / Add Product)
+    const map = new Map();
     for (const item of items) {
-      const code = Number(item.productCode);
-      if (code === 165) {
-        map.set(code, {
-          ...item,
-          subgrpCode: 73,
-          subgrpName: 'Surplus',
-          maingrpCode: 2,
-          maingrpName: 'Products',
-          group: 'Skimmed Milk Powder',
-          unit: 'Kg'
-        });
-      } else {
-        map.set(code, item);
-      }
+      map.set(Number(item.productCode), item);
     }
     return map;
   } catch (err) {
