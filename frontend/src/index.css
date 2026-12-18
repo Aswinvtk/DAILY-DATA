@@ -1375,6 +1375,10 @@ body {
   animation: milma-card-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.56s both;
 }
 
+.milma-stagger-10 {
+  animation: milma-card-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.63s both;
+}
+
 .milma-table-row-fade {
   animation: milma-row-in 0.38s ease-out both;
 }
@@ -2184,9 +2188,99 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 20rem;
+  min-height: 15rem;
   width: 100%;
-  padding: 2rem 1rem;
+  padding: 1.25rem 1rem;
+}
+
+/* ========================================================= */
+/* ROW 4: Bottom Stock / Issue Cards Section                 */
+/* ========================================================= */
+.milma-issue-section-card {
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.6rem 0.85rem;
+}
+
+.milma-issue-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.milma-issue-section-meta {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--milma-text-muted);
+}
+
+.milma-issue-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.milma-issue-card {
+  background: var(--milma-card-bg);
+  border: 1px solid var(--milma-card-border);
+  border-radius: var(--milma-border-radius);
+  padding: 0.6rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.milma-issue-card-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--milma-text-primary);
+  margin: 0;
+  align-self: flex-start;
+  letter-spacing: -0.02em;
+}
+
+.milma-issue-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.milma-issue-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.milma-issue-metric-lbl {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--milma-text-muted);
+  line-height: 1.2;
+}
+
+.milma-issue-metric-val {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.milma-val-cb {
+  color: #10b981 !important;
+}
+
+.milma-issue-no-data {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--milma-text-muted);
+  font-style: italic;
+  padding: 0.35rem 0;
 }
 
 .milma-empty-card {

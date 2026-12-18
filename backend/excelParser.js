@@ -34,6 +34,7 @@ export function parseMBSReport(buffer, productMasterMap) {
   let cbColIdx = 21;
   let headerRowIdx = -1;
   let issuedForStartCol = -1;
+  let directIssuedCol = -1;
 
   for (let i = 0; i < Math.min(15, rawRows.length); i++) {
     const row = rawRows[i];
@@ -57,6 +58,8 @@ export function parseMBSReport(buffer, productMasterMap) {
         prodNetColIdx = j;
       } else if (cell.includes('invoiced') || cell === 'inv qty') {
         invQtyColIdx = j;
+      } else if ((cell.includes('issued for') || cell === 'issue') && j > invQtyColIdx) {
+        directIssuedCol = j;
       } else if (cell === 'others' && j > 10) {
         othersColIdx = j;
       } else if (cell === 'cb') {
@@ -77,6 +80,9 @@ export function parseMBSReport(buffer, productMasterMap) {
             break;
           }
         }
+      }
+      if (issuedForStartCol === -1 && directIssuedCol >= 0) {
+        issuedForStartCol = directIssuedCol;
       }
       if (issuedForStartCol === -1) {
         const issuedSubHeaders = new Set(['product', 'rc', 'packing', 'melting', 'butter', 'drained', 'reprocessed']);
@@ -115,7 +121,9 @@ export function parseMBSReport(buffer, productMasterMap) {
     const obPack = parseNum(row[obColIdx]);
     const prodNetPack = parseNum(row[prodNetColIdx]);
     const invQtyPack = parseNum(row[invQtyColIdx]);
-    const cbPack = parseNum(row[cbColIdx]);
+    const rawCbVal = cbColIdx < row.length ? row[cbColIdx] : '';
+    const hasExplicitCb = rawCbVal !== '' && rawCbVal !== null && rawCbVal !== undefined && !isNaN(parseNum(rawCbVal));
+    const cbPack = parseNum(rawCbVal);
 
     let issuedForPack = 0;
     for (let c = issuedForStartCol; c <= issuedForEndCol && c < row.length; c++) {
@@ -130,7 +138,7 @@ export function parseMBSReport(buffer, productMasterMap) {
         ? rawGroupVal
         : (rawPackMult > 0 ? rawPackMult : 1.0);
 
-      const { groupKey, groupName, subgrpName, unit, isUsage } = resolveGroupMeta(masterInfo);
+      const { groupKey, groupName, subgrpName, unit, isUsage, showInIssueStockSection } = resolveGroupMeta(masterInfo);
       if (!groupKey || groupKey === 'other') {
         unmappedProducts.push({ code: pCode, name: pName || masterInfo.productName, ob: obPack, prodNet: prodNetPack, invQty: invQtyPack, cb: cbPack });
         continue;
@@ -140,29 +148,41 @@ export function parseMBSReport(buffer, productMasterMap) {
         productGroups[groupKey] = {
           totalOB: 0,
           totalNetProd: 0,
+          totalIssue: 0,
           totalInvQty: 0,
           totalCB: 0,
           unit,
           groupName,
           subgrpName,
           isUsage,
+          showInIssueStockSection,
           products: []
         };
       }
 
-      // For usage-tracked subgroups (e.g. Surplus), Issued For serves as the Production/Usage figure
-      const effectiveProdNetPack = isUsage ? issuedForPack : prodNetPack;
+      // Issue-section products keep Receipt in prodNetPack and store "Issued For" in issuePack;
+      // CB uses Excel Closing Balance when present, else OB + Receipt - Issue.
+      const effectiveProdNetPack = showInIssueStockSection
+        ? prodNetPack
+        : (isUsage ? issuedForPack : prodNetPack);
+      const effectiveIssuePack = issuedForPack;
+      const effectiveCbPack = showInIssueStockSection && !hasExplicitCb
+        ? (obPack + effectiveProdNetPack - effectiveIssuePack)
+        : cbPack;
 
       const obConverted = obPack * multiplier;
       const prodNetConverted = effectiveProdNetPack * multiplier;
+      const issueConverted = effectiveIssuePack * multiplier;
       const invQtyConverted = invQtyPack * multiplier;
-      const cbConverted = cbPack * multiplier;
+      const cbConverted = effectiveCbPack * multiplier;
 
       const validExcelName = (pName && isNaN(Number(pName))) ? pName : '';
       const targetGroup = productGroups[groupKey];
+      targetGroup.showInIssueStockSection = Boolean(targetGroup.showInIssueStockSection || showInIssueStockSection);
 
       targetGroup.totalOB += obConverted;
       targetGroup.totalNetProd += prodNetConverted;
+      targetGroup.totalIssue += issueConverted;
       targetGroup.totalInvQty += invQtyConverted;
       targetGroup.totalCB += cbConverted;
 
@@ -174,9 +194,11 @@ export function parseMBSReport(buffer, productMasterMap) {
         obConverted,
         prodNetPack: effectiveProdNetPack,
         prodNetConverted,
+        issuePack: effectiveIssuePack,
+        issueConverted,
         invQtyPack,
         invQtyConverted,
-        cbPack,
+        cbPack: effectiveCbPack,
         cbConverted
       });
     } else {
@@ -188,11 +210,13 @@ export function parseMBSReport(buffer, productMasterMap) {
     const g = productGroups[groupKey];
     g.totalOB = Number(g.totalOB.toFixed(2));
     g.totalNetProd = Number(g.totalNetProd.toFixed(2));
+    g.totalIssue = Number((g.totalIssue || 0).toFixed(2));
     g.totalInvQty = Number(g.totalInvQty.toFixed(2));
     g.totalCB = Number(g.totalCB.toFixed(2));
     for (const p of g.products) {
       p.obConverted = Number(p.obConverted.toFixed(2));
       p.prodNetConverted = Number(p.prodNetConverted.toFixed(2));
+      p.issueConverted = Number((p.issueConverted || 0).toFixed(2));
       p.invQtyConverted = Number(p.invQtyConverted.toFixed(2));
       p.cbConverted = Number(p.cbConverted.toFixed(2));
     }

@@ -5,7 +5,7 @@ import multer from 'multer';
 import connectDB from './db.js';
 import DailyOperations, { AlertItem } from './model.js';
 import { parseMBSReport } from './excelParser.js';
-import { ProductMaster, getProductMasterMap, calculateSkuGroupValue, mergeProductMasterIntoGroups } from './productMaster.js';
+import { ProductMaster, getProductMasterMap, calculateSkuGroupValue, mergeProductMasterIntoGroups, resolveGroupMeta } from './productMaster.js';
 
 dotenv.config();
 
@@ -75,6 +75,25 @@ const getYesterdayClosingStock = async (dateStr) => {
   }
 };
 
+// Build ordered list of DB-configured bottom-section product groups (driven by ProductMaster.showInIssueStockSection)
+function buildIssueSectionGroups(masterItems = []) {
+  const seen = new Map();
+  for (const item of masterItems) {
+    const meta = resolveGroupMeta(item);
+    if (!meta.groupKey || meta.groupKey === 'other' || !meta.showInIssueStockSection) continue;
+    if (!seen.has(meta.groupKey)) {
+      seen.set(meta.groupKey, {
+        groupKey: meta.groupKey,
+        groupName: meta.groupName,
+        subgrpName: meta.subgrpName,
+        unit: meta.unit || 'Kg',
+        subgrpCode: Number(item.subgrpCode) || 999
+      });
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.subgrpCode - b.subgrpCode);
+}
+
 // GET operations data for a specific date
 app.get('/api/operations', async (req, res) => {
   try {
@@ -82,6 +101,9 @@ app.get('/api/operations', async (req, res) => {
     if (!dateStr) {
       return res.status(400).json({ error: 'Date parameter is required' });
     }
+
+    await dbInitPromise;
+    const masterItems = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 }).lean();
 
     let data = await DailyOperations.findOne({ date: dateStr });
     const isEmpty = !data;
@@ -91,10 +113,9 @@ app.get('/api/operations', async (req, res) => {
 
     const responseData = data.toObject ? data.toObject() : { ...data };
     if (!isEmpty) {
-      await dbInitPromise;
-      const masterItems = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 }).lean();
       responseData.mbsProductGroups = mergeProductMasterIntoGroups(responseData.mbsProductGroups, masterItems);
     }
+    responseData.issueSectionGroups = buildIssueSectionGroups(masterItems);
     responseData.yesterdayClosingStock = await getYesterdayClosingStock(dateStr);
 
     res.json(responseData);
@@ -151,7 +172,8 @@ function buildProductMasterFields(body) {
     groupValue: finalGroupValue,
     group: dashGroup,
     unit: unit || (gUnit === 'ltr' || gUnit === 'l' ? 'L' : 'Kg'),
-    packSizeMultiplier: finalGroupValue
+    packSizeMultiplier: finalGroupValue,
+    showInIssueStockSection: Boolean(body.showInIssueStockSection)
   };
 }
 
@@ -401,6 +423,7 @@ app.post('/api/operations', async (req, res) => {
     await dbInitPromise;
     const masterItems = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 }).lean();
     responseData.mbsProductGroups = mergeProductMasterIntoGroups(responseData.mbsProductGroups, masterItems);
+    responseData.issueSectionGroups = buildIssueSectionGroups(masterItems);
     responseData.yesterdayClosingStock = await getYesterdayClosingStock(date);
 
     res.json(responseData);

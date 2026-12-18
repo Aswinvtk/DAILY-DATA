@@ -50,7 +50,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
     groupNos: 1,
     baseVal: 1,
     groupValue: 1,
-    autoCalculateSku: false
+    autoCalculateSku: false,
+    showInIssueStockSection: false
   });
 
   useEffect(() => {
@@ -147,6 +148,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         g && ((Array.isArray(g.products) && g.products.length > 0) ||
           Number(g.totalOB || 0) !== 0 ||
           Number(g.totalNetProd || 0) !== 0 ||
+          Number(g.totalIssue || 0) !== 0 ||
           Number(g.totalInvQty || 0) !== 0 ||
           Number(g.totalCB || 0) !== 0)
       );
@@ -208,6 +210,20 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
   // Merge DB-loaded product master items into existing mbsProductGroups without losing entered values
   const mergeMasterProductsIntoGroups = (existingGroups, masterList) => {
     const result = {};
+    const groupSectionFlags = new Map();
+
+    if (Array.isArray(masterList)) {
+      masterList.forEach(item => {
+        const rawGroup = String(item.group || item.subgrpName || '').trim();
+        const key = toGroupKey(rawGroup);
+        if (!key || key === 'other') return;
+        if (item.showInIssueStockSection) {
+          groupSectionFlags.set(key, true);
+        } else if (!groupSectionFlags.has(key)) {
+          groupSectionFlags.set(key, false);
+        }
+      });
+    }
 
     for (const [k, grp] of Object.entries(existingGroups || {})) {
       if (!grp || k === 'other' || String(grp.groupName || '').trim().toLowerCase() === 'other') {
@@ -215,7 +231,17 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       }
       result[k] = {
         ...grp,
-        products: Array.isArray(grp.products) ? grp.products.map(p => ({ ...p })) : undefined
+        totalIssue: grp.totalIssue !== undefined ? grp.totalIssue : 0,
+        showInIssueStockSection: groupSectionFlags.has(k)
+          ? groupSectionFlags.get(k)
+          : Boolean(grp.showInIssueStockSection),
+        products: Array.isArray(grp.products)
+          ? grp.products.map(p => ({
+              ...p,
+              issuePack: p.issuePack !== undefined ? p.issuePack : 0,
+              issueConverted: p.issueConverted !== undefined ? p.issueConverted : 0
+            }))
+          : undefined
       };
     }
 
@@ -227,17 +253,20 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         const subName = String(item.subgrpName || '').trim();
         const unit = item.unit || (String(item.groupUnit || '').toLowerCase() === 'ltr' ? 'L' : 'Kg');
         const isUsage = subName.toLowerCase() === 'surplus';
+        const showInIssueStockSection = Boolean(item.showInIssueStockSection);
 
         if (!result[key]) {
           result[key] = {
             totalOB: 0,
             totalNetProd: 0,
+            totalIssue: 0,
             totalInvQty: 0,
             totalCB: 0,
             unit,
             groupName: rawGroup,
             subgrpName: subName,
             isUsage,
+            showInIssueStockSection,
             products: []
           };
         }
@@ -247,10 +276,13 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         if (!targetGroup.subgrpName && subName) targetGroup.subgrpName = subName;
         if (!targetGroup.unit) targetGroup.unit = unit;
         if (targetGroup.isUsage === undefined) targetGroup.isUsage = isUsage;
+        if (targetGroup.totalIssue === undefined) targetGroup.totalIssue = 0;
+        targetGroup.showInIssueStockSection = Boolean(targetGroup.showInIssueStockSection || showInIssueStockSection);
 
         const hasLegacySummaryOnly = !Array.isArray(targetGroup.products) && (
           Number(targetGroup.totalOB || 0) !== 0 ||
           Number(targetGroup.totalNetProd || 0) !== 0 ||
+          Number(targetGroup.totalIssue || 0) !== 0 ||
           Number(targetGroup.totalInvQty || 0) !== 0 ||
           Number(targetGroup.totalCB || 0) !== 0
         );
@@ -274,6 +306,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
               obConverted: 0,
               prodNetPack: 0,
               prodNetConverted: 0,
+              issuePack: 0,
+              issueConverted: 0,
               invQtyPack: 0,
               invQtyConverted: 0,
               cbPack: 0,
@@ -302,29 +336,38 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
 
       if (field === 'obPack') prod.obPack = numVal;
       else if (field === 'prodNetPack') prod.prodNetPack = numVal;
+      else if (field === 'issuePack') prod.issuePack = numVal;
       else if (field === 'invQtyPack') prod.invQtyPack = numVal;
       else if (field === 'cbPack') prod.cbPack = numVal;
       else if (field === 'packSize') prod.packSize = Number(value) || 0;
+
+      // Recalculate CB = OB + Receipt - Issue when editing OB/Receipt/Issue/packSize on bottom-stock products
+      if (group.showInIssueStockSection && field !== 'cbPack') {
+        prod.cbPack = Number(((Number(prod.obPack) || 0) + (Number(prod.prodNetPack) || 0) - (Number(prod.issuePack) || 0)).toFixed(2));
+      }
 
       // Recalculate converted values for this product (SKU x Qty)
       const factor = (prod.packSize !== undefined && prod.packSize !== null) ? Number(prod.packSize) : 1.0;
       prod.obConverted = Number(((Number(prod.obPack) || 0) * factor).toFixed(2));
       prod.prodNetConverted = Number(((Number(prod.prodNetPack) || 0) * factor).toFixed(2));
+      prod.issueConverted = Number(((Number(prod.issuePack) || 0) * factor).toFixed(2));
       prod.invQtyConverted = Number(((Number(prod.invQtyPack) || 0) * factor).toFixed(2));
       prod.cbConverted = Number(((Number(prod.cbPack) || 0) * factor).toFixed(2));
 
       // Recalculate group totals from unrounded products to prevent rounding drift
-      let totOB = 0, totNetProd = 0, totInvQty = 0, totCB = 0;
+      let totOB = 0, totNetProd = 0, totIssue = 0, totInvQty = 0, totCB = 0;
       group.products.forEach(p => {
         const pFactor = (p.packSize !== undefined && p.packSize !== null) ? Number(p.packSize) : 1.0;
         totOB += (p.obPack !== undefined ? (Number(p.obPack) || 0) * pFactor : (Number(p.obConverted) || 0));
         totNetProd += (p.prodNetPack !== undefined ? (Number(p.prodNetPack) || 0) * pFactor : (Number(p.prodNetConverted) || 0));
+        totIssue += (p.issuePack !== undefined ? (Number(p.issuePack) || 0) * pFactor : (Number(p.issueConverted) || 0));
         totInvQty += (p.invQtyPack !== undefined ? (Number(p.invQtyPack) || 0) * pFactor : (Number(p.invQtyConverted) || 0));
         totCB += (p.cbPack !== undefined ? (Number(p.cbPack) || 0) * pFactor : (Number(p.cbConverted) || 0));
       });
 
       group.totalOB = Number(totOB.toFixed(2));
       group.totalNetProd = Number(totNetProd.toFixed(2));
+      group.totalIssue = Number(totIssue.toFixed(2));
       group.totalInvQty = Number(totInvQty.toFixed(2));
       group.totalCB = Number(totCB.toFixed(2));
 
@@ -500,7 +543,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupNos: 1,
           baseVal: 1,
           groupValue: 1,
-          autoCalculateSku: false
+          autoCalculateSku: false,
+          showInIssueStockSection: false
         });
         setIsAddingProduct(true);
       };
@@ -549,7 +593,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupValue: calculatedValue,
           packSizeMultiplier: calculatedValue,
           group: resolvedGroup,
-          unit: (newProduct.groupUnit === 'ltr' || newProduct.groupUnit === 'l') ? 'L' : 'Kg'
+          unit: (newProduct.groupUnit === 'ltr' || newProduct.groupUnit === 'l') ? 'L' : 'Kg',
+          showInIssueStockSection: Boolean(newProduct.showInIssueStockSection)
         };
 
         try {
@@ -615,7 +660,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupValue: calcVal,
           packSizeMultiplier: calcVal,
           group: resolvedGroup,
-          unit: (editingItem.groupUnit === 'ltr' || editingItem.groupUnit === 'l') ? 'L' : 'Kg'
+          unit: (editingItem.groupUnit === 'ltr' || editingItem.groupUnit === 'l') ? 'L' : 'Kg',
+          showInIssueStockSection: Boolean(editingItem.showInIssueStockSection)
         };
 
         try {
@@ -967,12 +1013,14 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           return `${readable} Group`;
                         };
                         const groupTitle = formatGroupTitle();
+                        const isIssueStockGroup = Boolean(gVal?.showInIssueStockSection);
                         const isUsageGroup = Boolean(gVal?.isUsage) || String(gVal?.subgrpName || '').toLowerCase() === 'surplus';
 
                         // Calculate total excel packs for summary display
                         const calcTotalPacks = (field) => (gVal.products || []).reduce((sum, p) => sum + (Number(p[field]) || 0), 0);
                         const totalOBPacks = calcTotalPacks('obPack');
                         const totalProdPacks = calcTotalPacks('prodNetPack');
+                        const totalIssuePacks = calcTotalPacks('issuePack');
                         const totalInvPacks = calcTotalPacks('invQtyPack');
                         const totalCBPacks = calcTotalPacks('cbPack');
 
@@ -1042,10 +1090,10 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                             <td className="font-monospace text-center fw-bold" style={{ color: t.infoText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{prod.packSize}</td>
                                             <td className="font-monospace fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(prod.obConverted || 0).toLocaleString()} {gVal.unit}</td>
                                           </tr>
-                                          {/* Production Row */}
+                                          {/* Production / Receipt Row */}
                                           <tr>
                                             <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
-                                              {isUsageGroup ? 'PRODUCTION (USAGE)' : 'PRODUCTION'}
+                                              {isIssueStockGroup ? 'RECEIPT' : (isUsageGroup ? 'PRODUCTION (USAGE)' : 'PRODUCTION')}
                                             </td>
                                             <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
                                               <input
@@ -1059,21 +1107,43 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                             <td className="font-monospace text-center fw-bold" style={{ color: t.infoText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{prod.packSize}</td>
                                             <td className="font-monospace fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(prod.prodNetConverted || 0).toLocaleString()} {gVal.unit}</td>
                                           </tr>
+                                          {/* Issue Row (for bottom stock cards, pre-filled from Excel Issued For) */}
+                                          {isIssueStockGroup && (
+                                            <tr style={{ background: t.tableRowBg }}>
+                                              <td className="fw-bold text-uppercase" style={{ color: t.brownText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
+                                                ISSUE
+                                              </td>
+                                              <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
+                                                <input
+                                                  type="number"
+                                                  value={prod.issuePack ?? 0}
+                                                  onChange={(e) => handleProductFieldChange(gKey, pIdx, 'issuePack', e.target.value)}
+                                                  className="form-control form-control-sm font-monospace py-0 px-2"
+                                                  style={{ fontSize: '0.82rem', height: '28px', background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
+                                                  title="Pre-filled from Excel 'Issued For' column"
+                                                />
+                                              </td>
+                                              <td className="font-monospace text-center fw-bold" style={{ color: t.infoText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{prod.packSize}</td>
+                                              <td className="font-monospace fw-bold text-end" style={{ fontSize: '0.86rem', color: t.brownText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(prod.issueConverted || 0).toLocaleString()} {gVal.unit}</td>
+                                            </tr>
+                                          )}
                                           {/* Inv Qty Row */}
-                                          <tr style={{ background: t.tableRowBg }}>
-                                            <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>INV QTY</td>
-                                            <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
-                                              <input
-                                                type="number"
-                                                value={prod.invQtyPack}
-                                                onChange={(e) => handleProductFieldChange(gKey, pIdx, 'invQtyPack', e.target.value)}
-                                                className="form-control form-control-sm font-monospace py-0 px-2"
-                                                style={{ fontSize: '0.82rem', height: '28px', background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
-                                              />
-                                            </td>
-                                            <td className="font-monospace text-center fw-bold" style={{ color: t.infoText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{prod.packSize}</td>
-                                            <td className="font-monospace fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(prod.invQtyConverted || 0).toLocaleString()} {gVal.unit}</td>
-                                          </tr>
+                                          {!isIssueStockGroup && (
+                                            <tr style={{ background: t.tableRowBg }}>
+                                              <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>INV QTY</td>
+                                              <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
+                                                <input
+                                                  type="number"
+                                                  value={prod.invQtyPack}
+                                                  onChange={(e) => handleProductFieldChange(gKey, pIdx, 'invQtyPack', e.target.value)}
+                                                  className="form-control form-control-sm font-monospace py-0 px-2"
+                                                  style={{ fontSize: '0.82rem', height: '28px', background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
+                                                />
+                                              </td>
+                                              <td className="font-monospace text-center fw-bold" style={{ color: t.infoText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{prod.packSize}</td>
+                                              <td className="font-monospace fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(prod.invQtyConverted || 0).toLocaleString()} {gVal.unit}</td>
+                                            </tr>
+                                          )}
                                           {/* CB Row */}
                                           <tr>
                                             <td className="fw-bold text-uppercase" style={{ color: t.headerText, padding: '6px 8px' }}>CB</td>
@@ -1120,15 +1190,25 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                       <td className="fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(gVal.totalOB || 0).toLocaleString()} {gVal.unit}</td>
                                     </tr>
                                     <tr>
-                                      <td className="fw-bold" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>Total Production</td>
+                                      <td className="fw-bold" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
+                                        {isIssueStockGroup ? 'Total Receipt' : 'Total Production'}
+                                      </td>
                                       <td className="text-end" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{totalProdPacks.toLocaleString()} Packs</td>
                                       <td className="fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(gVal.totalNetProd || 0).toLocaleString()} {gVal.unit}</td>
                                     </tr>
-                                    <tr style={{ background: t.tableRowBg }}>
-                                      <td className="fw-bold" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>Total INV</td>
-                                      <td className="text-end" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{totalInvPacks.toLocaleString()} Packs</td>
-                                      <td className="fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(gVal.totalInvQty || 0).toLocaleString()} {gVal.unit}</td>
-                                    </tr>
+                                    {isIssueStockGroup ? (
+                                      <tr style={{ background: t.tableRowBg }}>
+                                        <td className="fw-bold" style={{ color: t.brownText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>Total Issue</td>
+                                        <td className="text-end" style={{ color: t.brownText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{totalIssuePacks.toLocaleString()} Packs</td>
+                                        <td className="fw-bold text-end" style={{ fontSize: '0.86rem', color: t.brownText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(gVal.totalIssue || 0).toLocaleString()} {gVal.unit}</td>
+                                      </tr>
+                                    ) : (
+                                      <tr style={{ background: t.tableRowBg }}>
+                                        <td className="fw-bold" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>Total INV</td>
+                                        <td className="text-end" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{totalInvPacks.toLocaleString()} Packs</td>
+                                        <td className="fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(gVal.totalInvQty || 0).toLocaleString()} {gVal.unit}</td>
+                                      </tr>
+                                    )}
                                     <tr>
                                       <td className="fw-bold" style={{ color: t.headerText, padding: '6px 8px' }}>Total CB</td>
                                       <td className="text-end" style={{ color: t.headerText, padding: '6px 8px' }}>{totalCBPacks.toLocaleString()} Packs</td>
@@ -1459,18 +1539,32 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                       </div>
                     </div>
 
-                    <div className="d-flex align-items-center justify-content-between mt-2 pt-2 border-top" style={{ borderColor: t.cardBorder }}>
-                      <div className="form-check form-switch small">
-                        <input
-                          type="checkbox"
-                          className="form-check-input"
-                          id="autoCalculateCheckNew"
-                          checked={newProduct.autoCalculateSku}
-                          onChange={e => setNewProduct({ ...newProduct, autoCalculateSku: e.target.checked })}
-                        />
-                        <label className="form-check-label" htmlFor="autoCalculateCheckNew" style={{ fontSize: '0.75rem', color: t.infoText }}>
-                          Auto-apply Conversion Rules (Ghee <code>* 0.9</code>, Curd <code>* 1.03</code>)
-                        </label>
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top" style={{ borderColor: t.cardBorder }}>
+                      <div className="d-flex flex-wrap align-items-center gap-3">
+                        <div className="form-check form-switch small mb-0">
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            id="autoCalculateCheckNew"
+                            checked={newProduct.autoCalculateSku}
+                            onChange={e => setNewProduct({ ...newProduct, autoCalculateSku: e.target.checked })}
+                          />
+                          <label className="form-check-label" htmlFor="autoCalculateCheckNew" style={{ fontSize: '0.75rem', color: t.infoText }}>
+                            Auto-apply Conversion Rules (Ghee <code>* 0.9</code>, Curd <code>* 1.03</code>)
+                          </label>
+                        </div>
+                        <div className="form-check form-switch small mb-0">
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            id="bottomStockSectionNew"
+                            checked={Boolean(newProduct.showInIssueStockSection)}
+                            onChange={e => setNewProduct({ ...newProduct, showInIssueStockSection: e.target.checked })}
+                          />
+                          <label className="form-check-label fw-semibold" htmlFor="bottomStockSectionNew" style={{ fontSize: '0.75rem', color: t.brownText }}>
+                            Show in Bottom Stock Section (OB / Issue / CB cards)
+                          </label>
+                        </div>
                       </div>
                       <div className="d-flex align-items-center gap-3">
                         <span className="small" style={{ color: t.headerText }}>
@@ -1549,9 +1643,23 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                       </div>
                     </div>
 
-                    <div className="d-flex justify-content-end gap-2 mt-2">
-                      <button type="button" className="btn btn-sm" onClick={() => { setEditingItem(null); setMasterFormError(''); }} style={{ background: t.pillBg, border: `1px solid ${t.cardBorder}`, color: t.headerText }}>Cancel</button>
-                      <button type="submit" className="btn btn-sm fw-bold" style={{ background: t.btnPrimaryBg, color: '#ffffff', border: 'none', borderRadius: '6px' }}>Update Mapping</button>
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top" style={{ borderColor: t.cardBorder }}>
+                      <div className="form-check form-switch small mb-0">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          id="bottomStockSectionEdit"
+                          checked={Boolean(editingItem.showInIssueStockSection)}
+                          onChange={e => setEditingItem({ ...editingItem, showInIssueStockSection: e.target.checked })}
+                        />
+                        <label className="form-check-label fw-semibold" htmlFor="bottomStockSectionEdit" style={{ fontSize: '0.75rem', color: t.brownText }}>
+                          Show in Bottom Stock Section (OB / Issue / CB cards; removes from main Products table)
+                        </label>
+                      </div>
+                      <div className="d-flex justify-content-end gap-2">
+                        <button type="button" className="btn btn-sm" onClick={() => { setEditingItem(null); setMasterFormError(''); }} style={{ background: t.pillBg, border: `1px solid ${t.cardBorder}`, color: t.headerText }}>Cancel</button>
+                        <button type="submit" className="btn btn-sm fw-bold" style={{ background: t.btnPrimaryBg, color: '#ffffff', border: 'none', borderRadius: '6px' }}>Update Mapping</button>
+                      </div>
                     </div>
                   </form>
                 )}
@@ -1600,6 +1708,11 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                 <span className="badge" style={{ fontSize: '0.7rem', background: t.pillBg, color: t.pillText, border: `1px solid ${t.cardBorder}` }}>
                                   {item.subgrpName}
                                 </span>
+                                {item.showInIssueStockSection && (
+                                  <span className="badge ms-1" style={{ fontSize: '0.62rem', background: isDark ? '#382a10' : '#fef3c7', color: isDark ? '#fde047' : '#92400e' }}>
+                                    Bottom Cards
+                                  </span>
+                                )}
                               </td>
                               <td className="font-monospace text-center" style={{ color: t.mutedText }}>{item.maingrpCode}</td>
                               <td style={{ color: t.mutedText }}>{item.maingrpName}</td>

@@ -13,7 +13,8 @@ const ProductMasterSchema = new mongoose.Schema({
   groupValue: { type: Number, required: true, default: 1.0 },
   group: { type: String, required: true, default: 'General' },
   unit: { type: String, required: true, default: 'Kg' },
-  packSizeMultiplier: { type: Number, required: true, default: 1.0 }
+  packSizeMultiplier: { type: Number, required: true, default: 1.0 },
+  showInIssueStockSection: { type: Boolean, default: false }
 }, { timestamps: true });
 
 export const ProductMaster = mongoose.model('ProductMaster', ProductMasterSchema);
@@ -48,13 +49,15 @@ export function resolveGroupMeta(masterInfo) {
   const groupKey = toGroupKey(rawGroup);
   const unit = masterInfo?.unit || (String(masterInfo?.groupUnit || '').toLowerCase() === 'ltr' ? 'L' : 'Kg');
   const isUsage = subName.toLowerCase() === 'surplus';
+  const showInIssueStockSection = Boolean(masterInfo?.showInIssueStockSection);
 
   return {
     groupKey,
     groupName: rawGroup,
     subgrpName: subName,
     unit,
-    isUsage
+    isUsage,
+    showInIssueStockSection
   };
 }
 
@@ -106,18 +109,41 @@ export async function getProductMasterMap() {
 export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = []) {
   const merged = {};
 
+  // Track group-level display flag from current ProductMaster records
+  const groupSectionFlags = new Map();
+  for (const item of masterItems) {
+    const meta = resolveGroupMeta(item);
+    if (!meta.groupKey || meta.groupKey === 'other') continue;
+    if (meta.showInIssueStockSection) {
+      groupSectionFlags.set(meta.groupKey, true);
+    } else if (!groupSectionFlags.has(meta.groupKey)) {
+      groupSectionFlags.set(meta.groupKey, false);
+    }
+  }
+
   for (const [k, grp] of Object.entries(existingGroups || {})) {
     if (!grp || k === 'other' || String(grp.groupName || '').trim().toLowerCase() === 'other') {
       continue;
     }
+    const legacyIssueFallback = grp.isUsage ? Number(grp.totalNetProd || 0) : 0;
     merged[k] = {
       ...grp,
-      products: Array.isArray(grp.products) ? grp.products.map(p => ({ ...p })) : undefined
+      totalIssue: grp.totalIssue !== undefined ? grp.totalIssue : legacyIssueFallback,
+      showInIssueStockSection: groupSectionFlags.has(k)
+        ? groupSectionFlags.get(k)
+        : Boolean(grp.showInIssueStockSection),
+      products: Array.isArray(grp.products)
+        ? grp.products.map(p => ({
+            ...p,
+            issuePack: p.issuePack !== undefined ? p.issuePack : (grp.isUsage ? Number(p.prodNetPack || 0) : 0),
+            issueConverted: p.issueConverted !== undefined ? p.issueConverted : (grp.isUsage ? Number(p.prodNetConverted || 0) : 0)
+          }))
+        : undefined
     };
   }
 
   for (const item of masterItems) {
-    const { groupKey, groupName, subgrpName, unit, isUsage } = resolveGroupMeta(item);
+    const { groupKey, groupName, subgrpName, unit, isUsage, showInIssueStockSection } = resolveGroupMeta(item);
     if (!groupKey || groupKey === 'other') continue;
 
     const rawGroupVal = Number(item.groupValue);
@@ -130,12 +156,14 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
       merged[groupKey] = {
         totalOB: 0,
         totalNetProd: 0,
+        totalIssue: 0,
         totalInvQty: 0,
         totalCB: 0,
         unit,
         groupName,
         subgrpName,
         isUsage,
+        showInIssueStockSection,
         products: []
       };
     }
@@ -145,10 +173,13 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
     if (!targetGroup.subgrpName && subgrpName) targetGroup.subgrpName = subgrpName;
     if (!targetGroup.unit) targetGroup.unit = unit;
     if (targetGroup.isUsage === undefined) targetGroup.isUsage = isUsage;
+    if (targetGroup.totalIssue === undefined) targetGroup.totalIssue = 0;
+    targetGroup.showInIssueStockSection = Boolean(targetGroup.showInIssueStockSection || showInIssueStockSection);
 
     const hasLegacySummaryOnly = !Array.isArray(targetGroup.products) && (
       Number(targetGroup.totalOB || 0) !== 0 ||
       Number(targetGroup.totalNetProd || 0) !== 0 ||
+      Number(targetGroup.totalIssue || 0) !== 0 ||
       Number(targetGroup.totalInvQty || 0) !== 0 ||
       Number(targetGroup.totalCB || 0) !== 0
     );
@@ -168,6 +199,8 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
           obConverted: 0,
           prodNetPack: 0,
           prodNetConverted: 0,
+          issuePack: 0,
+          issueConverted: 0,
           invQtyPack: 0,
           invQtyConverted: 0,
           cbPack: 0,

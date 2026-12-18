@@ -110,6 +110,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     g && (
       Number(g.totalOB || 0) !== 0 ||
       Number(g.totalNetProd || 0) !== 0 ||
+      Number(g.totalIssue || 0) !== 0 ||
       Number(g.totalInvQty || 0) !== 0 ||
       Number(g.totalCB || 0) !== 0
     )
@@ -130,35 +131,6 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     !hasAnyGroupActivity
   );
 
-  // Empty-state card
-  if (isNoData) {
-    const formattedDate = formatDDMMYYYY(selectedDate) || selectedDate || 'the selected date';
-    return (
-      <div className="milma-empty-container">
-        <div className="milma-empty-card">
-          <div className="milma-empty-icon-circle">
-            <Calendar size={32} className="milma-empty-icon" />
-          </div>
-          <h3 className="milma-empty-text">
-            No data for {formattedDate}. Pick another date or add figures in Data entry.
-          </h3>
-          <button
-            type="button"
-            className="milma-empty-entry-btn"
-            onClick={onOpenDataEntry}
-          >
-            Go to Data entry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // Row 2 Progress bar calculation: WYD vs MDY ONLY
-  const wydMdyTotal = wydCol + mdyCol;
-  const wydPct = wydMdyTotal > 0 ? Math.round((wydCol / wydMdyTotal) * 100) : 0;
-  const mdyPct = wydMdyTotal > 0 ? (100 - wydPct) : 0;
-
   // Format camelCase group keys into readable titles when groupName wasn't explicitly saved
   const formatGroupLabel = (key, groupObj) => {
     if (groupObj?.groupName) return groupObj.groupName;
@@ -169,11 +141,151 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
       .trim();
   };
 
-  // Build bottom "Products Details" list dynamically from saved DB mbsProductGroups (excluding Row 2 cards: milk, curd, ghee)
+  // Build dynamic bottom-section cards strictly from DB-flagged groups (showInIssueStockSection)
   const detailCardKeys = new Set(['milk', 'curd', 'ghee']);
+  const issueCardMap = new Map();
+
+  if (Array.isArray(data?.issueSectionGroups)) {
+    for (const meta of data.issueSectionGroups) {
+      if (!meta?.groupKey || detailCardKeys.has(meta.groupKey) || meta.groupKey === 'other') continue;
+      issueCardMap.set(meta.groupKey, {
+        key: meta.groupKey,
+        name: meta.groupName || formatGroupLabel(meta.groupKey, null),
+        unit: meta.unit || 'Kg',
+        group: groups[meta.groupKey] || null
+      });
+    }
+  }
+
+  for (const [key, grp] of Object.entries(groups)) {
+    if (!grp || detailCardKeys.has(key) || key === 'other') continue;
+    if (String(grp.groupName || '').trim().toLowerCase() === 'other') continue;
+    if (grp.showInIssueStockSection && !issueCardMap.has(key)) {
+      issueCardMap.set(key, {
+        key,
+        name: formatGroupLabel(key, grp),
+        unit: grp.unit || 'Kg',
+        group: grp
+      });
+    }
+  }
+
+  const issueStockCards = Array.from(issueCardMap.values()).map((card) => {
+    const grp = card.group;
+    const ob = Number(grp?.totalOB || 0);
+    const receipt = Number(grp?.totalNetProd || 0);
+    const issue = (grp?.totalIssue !== undefined && grp?.totalIssue !== null)
+      ? Number(grp.totalIssue)
+      : (grp?.isUsage ? receipt : 0);
+    const cb = (grp?.totalCB !== undefined && grp?.totalCB !== null)
+      ? Number(grp.totalCB)
+      : Number((ob + receipt - issue).toFixed(2));
+    const hasEntry = Boolean(
+      grp &&
+      data?.status !== 'No Data' &&
+      (ob !== 0 || receipt !== 0 || issue !== 0 || cb !== 0)
+    );
+
+    return {
+      ...card,
+      ob,
+      issue,
+      cb,
+      hasEntry
+    };
+  });
+
+  const renderIssueStockSection = (staggerClass = 'milma-stagger-10') => {
+    if (issueStockCards.length === 0) return null;
+    const sectionTitle = 'SMP & Condensed Milk Details';
+    const unitsList = [...new Set(issueStockCards.map(c => c.unit || 'Kg'))].join(' / ');
+    const formattedReportDate = formatDDMMYYYY(selectedDate) || selectedDate;
+
+    return (
+      <div className={`milma-card milma-issue-section-card ${staggerClass}`}>
+        <div className="milma-issue-section-header">
+          <h2 className="milma-card-title mb-0">{sectionTitle}</h2>
+          <span className="milma-issue-section-meta">
+            Unit: {unitsList} · Report date {formattedReportDate}
+          </span>
+        </div>
+
+        <div className="milma-issue-cards-grid">
+          {issueStockCards.map((card, idx) => (
+            <div key={card.key} className="milma-issue-card">
+              <h3 className={`milma-issue-card-title milma-title-underline ${idx % 2 === 0 ? 'milma-title-underline-milk' : 'milma-title-underline-ghee'}`}>
+                {card.name}
+              </h3>
+
+              {card.hasEntry ? (
+                <div className="milma-issue-metrics-row">
+                  <div className="milma-issue-metric">
+                    <span className="milma-issue-metric-lbl">OB</span>
+                    <div className={`milma-issue-metric-val ${card.ob < 0 ? 'milma-val-negative' : 'milma-val-neutral'}`}>
+                      <AnimatedNumber value={card.ob} maxDecimals={1} />
+                    </div>
+                  </div>
+                  <div className="milma-issue-metric">
+                    <span className="milma-issue-metric-lbl">Issue</span>
+                    <div className="milma-issue-metric-val milma-val-sale">
+                      <AnimatedNumber value={card.issue} maxDecimals={1} />
+                    </div>
+                  </div>
+                  <div className="milma-issue-metric">
+                    <span className="milma-issue-metric-lbl">CB</span>
+                    <div className={`milma-issue-metric-val ${card.cb < 0 ? 'milma-val-negative' : 'milma-val-cb'}`}>
+                      <AnimatedNumber value={card.cb} maxDecimals={1} />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="milma-issue-no-data">No data</div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // Empty-state card
+  if (isNoData) {
+    const formattedDate = formatDDMMYYYY(selectedDate) || selectedDate || 'the selected date';
+    return (
+      <div className="milma-dashboard-content">
+        <div className="milma-empty-container">
+          <div className="milma-empty-card">
+            <div className="milma-empty-icon-circle">
+              <Calendar size={32} className="milma-empty-icon" />
+            </div>
+            <h3 className="milma-empty-text">
+              No data for {formattedDate}. Pick another date or add figures in Data entry.
+            </h3>
+            <button
+              type="button"
+              className="milma-empty-entry-btn"
+              onClick={onOpenDataEntry}
+            >
+              Go to Data entry
+            </button>
+          </div>
+        </div>
+        {renderIssueStockSection('milma-stagger-2')}
+      </div>
+    );
+  }
+
+  // Row 2 Progress bar calculation: WYD vs MDY ONLY
+  const wydMdyTotal = wydCol + mdyCol;
+  const wydPct = wydMdyTotal > 0 ? Math.round((wydCol / wydMdyTotal) * 100) : 0;
+  const mdyPct = wydMdyTotal > 0 ? (100 - wydPct) : 0;
+
+  // Build bottom "Products Details" list dynamically from saved DB mbsProductGroups
+  // (excluding Row 2 cards and bottom issue-stock cards driven by showInIssueStockSection)
   const productsList = Object.entries(groups)
     .filter(([key, grp]) => {
       if (!grp || detailCardKeys.has(key)) return false;
+      if (grp.showInIssueStockSection) return false;
       if (key === 'other' || String(grp.groupName || '').trim().toLowerCase() === 'other') return false;
       return true;
     })
@@ -493,6 +605,10 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
           </table>
         </div>
       </div>
+      {/* ========================================================= */}
+      {/* ROW 4: DB-Driven Bottom Issue/Stock Cards                 */}
+      {/* ========================================================= */}
+      {renderIssueStockSection('milma-stagger-10')}
     </div>
   );
 };
