@@ -5,7 +5,7 @@ import multer from 'multer';
 import connectDB from './db.js';
 import DailyOperations, { AlertItem } from './model.js';
 import { parseMBSReport } from './excelParser.js';
-import { ProductMaster, getProductMasterMap, calculateSkuGroupValue } from './productMaster.js';
+import { ProductMaster, getProductMasterMap, calculateSkuGroupValue, mergeProductMasterIntoGroups } from './productMaster.js';
 
 dotenv.config();
 
@@ -84,11 +84,17 @@ app.get('/api/operations', async (req, res) => {
     }
 
     let data = await DailyOperations.findOne({ date: dateStr });
+    const isEmpty = !data;
     if (!data) {
       data = createEmptyData(dateStr);
     }
 
     const responseData = data.toObject ? data.toObject() : { ...data };
+    if (!isEmpty) {
+      await dbInitPromise;
+      const masterItems = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 }).lean();
+      responseData.mbsProductGroups = mergeProductMasterIntoGroups(responseData.mbsProductGroups, masterItems);
+    }
     responseData.yesterdayClosingStock = await getYesterdayClosingStock(dateStr);
 
     res.json(responseData);
@@ -130,7 +136,7 @@ function buildProductMasterFields(body) {
     });
   }
 
-  const dashGroup = String(group || sName || 'Other').trim();
+  const dashGroup = String(group || sName).trim();
 
   return {
     productCode: codeNum,
@@ -180,6 +186,9 @@ app.post('/api/product-master', async (req, res) => {
     }
 
     const fields = buildProductMasterFields(req.body);
+    if (!fields.group || fields.group.toLowerCase() === 'other') {
+      return res.status(400).json({ error: 'Category "Other" is not allowed. Please specify a valid Dashboard Group.' });
+    }
     const created = await ProductMaster.create(fields);
     res.status(201).json({ success: true, item: created });
   } catch (error) {
@@ -220,6 +229,9 @@ app.put('/api/product-master/:code', async (req, res) => {
     }
 
     const fields = buildProductMasterFields({ ...req.body, productCode: nextCode });
+    if (!fields.group || fields.group.toLowerCase() === 'other') {
+      return res.status(400).json({ error: 'Category "Other" is not allowed. Please specify a valid Dashboard Group.' });
+    }
     const updated = await ProductMaster.findOneAndUpdate(
       { productCode: originalCode },
       { $set: fields },
@@ -283,13 +295,18 @@ app.post('/api/parse-excel', upload.single('file'), async (req, res) => {
       `[parse-excel] Parsed MBS report in ${elapsed}ms | Groups: [${groupSummary}] | Unmapped=${unmappedProducts.length}`
     );
 
+    const sortedMaster = Array.from(masterMap.values()).sort(
+      (a, b) => (Number(a.subgrpCode) - Number(b.subgrpCode)) || (Number(a.productCode) - Number(b.productCode))
+    );
+    const mergedGroups = mergeProductMasterIntoGroups(productGroups, sortedMaster);
+
     // Build response data object dynamically from parsed DB-mapped groups
     const extractedData = {
       date: extractedDate,
-      mbsProductGroups: productGroups,
-      milkSale: { total: productGroups.milk?.totalInvQty || 0, categories: [] },
-      curdSale: { total: productGroups.curd?.totalInvQty || 0, categories: [] },
-      gheeNetSale: productGroups.ghee?.totalInvQty || 0,
+      mbsProductGroups: mergedGroups,
+      milkSale: { total: mergedGroups.milk?.totalInvQty || 0, categories: [] },
+      curdSale: { total: mergedGroups.curd?.totalInvQty || 0, categories: [] },
+      gheeNetSale: mergedGroups.ghee?.totalInvQty || 0,
       excelFileName: file.originalname,
       uploadedAt: new Date(),
       uploadedBy: 'Admin',
@@ -316,6 +333,13 @@ app.post('/api/operations', async (req, res) => {
     }
 
     const payload = req.body;
+    if (payload.mbsProductGroups && typeof payload.mbsProductGroups === 'object') {
+      payload.mbsProductGroups = Object.fromEntries(
+        Object.entries(payload.mbsProductGroups).filter(
+          ([k, g]) => g && k !== 'other' && String(g.groupName || '').trim().toLowerCase() !== 'other'
+        )
+      );
+    }
 
     // Calculate Milk Collection total if milkCollectionDetails is passed
     if (payload.milkCollectionDetails) {
@@ -374,6 +398,9 @@ app.post('/api/operations', async (req, res) => {
     console.log(`Report updated for date ${date} with status ${updatedData.status}`);
 
     const responseData = updatedData.toObject();
+    await dbInitPromise;
+    const masterItems = await ProductMaster.find().sort({ subgrpCode: 1, productCode: 1 }).lean();
+    responseData.mbsProductGroups = mergeProductMasterIntoGroups(responseData.mbsProductGroups, masterItems);
     responseData.yesterdayClosingStock = await getYesterdayClosingStock(date);
 
     res.json(responseData);

@@ -82,7 +82,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           maingrpCode: Number(item.maingrpCode) || 2,
           maingrpName: item.maingrpName || 'Products',
           defaultUnit: item.groupUnit || 'kgs',
-          group: item.group || item.subgrpName || 'Other'
+          group: item.group || item.subgrpName || ''
         });
       }
     }
@@ -91,8 +91,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
 
   // Convert group label to camelCase key matching backend/productMaster.js
   const toGroupKey = (label) => {
-    const cleaned = String(label || 'Other').trim().replace(/[^a-zA-Z0-9\s]+/g, ' ').trim();
-    if (!cleaned) return 'other';
+    const cleaned = String(label || '').trim().replace(/[^a-zA-Z0-9\s]+/g, ' ').trim();
+    if (!cleaned) return '';
     return cleaned
       .split(/\s+/)
       .map((w, idx) => (idx === 0 ? w.toLowerCase() : w.toLowerCase().charAt(0).toUpperCase() + w.slice(1)))
@@ -138,7 +138,11 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       setMilkClosingStock(data.milkClosingStock || 0);
 
       // MBS Product Groups: show Load Template when date has no data or no populated groups yet
-      const incomingGroups = data.mbsProductGroups || {};
+      const incomingGroups = Object.fromEntries(
+        Object.entries(data.mbsProductGroups || {}).filter(
+          ([k, g]) => g && k !== 'other' && String(g.groupName || '').trim().toLowerCase() !== 'other'
+        )
+      );
       const hasPopulatedGroups = data.status !== 'No Data' && Object.values(incomingGroups).some(g =>
         g && ((Array.isArray(g.products) && g.products.length > 0) ||
           Number(g.totalOB || 0) !== 0 ||
@@ -148,7 +152,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
       );
 
       if (hasPopulatedGroups) {
-        setMbsProductGroups({ ...incomingGroups });
+        setMbsProductGroups(mergeMasterProductsIntoGroups(incomingGroups, productMasterList));
       } else {
         setMbsProductGroups(null);
       }
@@ -179,6 +183,13 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
     loadExistingReport(reportDate);
   }, [reportDate]);
 
+  // Keep open Data Entry product groups synced whenever Product Master mappings change
+  useEffect(() => {
+    if (Array.isArray(productMasterList) && productMasterList.length > 0) {
+      setMbsProductGroups(prev => (prev ? mergeMasterProductsIntoGroups(prev, productMasterList) : prev));
+    }
+  }, [productMasterList]);
+
   const getTodayDateStr = () => new Date().toISOString().split('T')[0];
 
   // Helper calculation for total milk collection
@@ -194,14 +205,25 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
     setOutsidePurchases(updated);
   };
 
-  // Build editable product groups dynamically from DB-loaded product master list
-  const buildDefaultProductGroups = (masterList) => {
+  // Merge DB-loaded product master items into existing mbsProductGroups without losing entered values
+  const mergeMasterProductsIntoGroups = (existingGroups, masterList) => {
     const result = {};
+
+    for (const [k, grp] of Object.entries(existingGroups || {})) {
+      if (!grp || k === 'other' || String(grp.groupName || '').trim().toLowerCase() === 'other') {
+        continue;
+      }
+      result[k] = {
+        ...grp,
+        products: Array.isArray(grp.products) ? grp.products.map(p => ({ ...p })) : undefined
+      };
+    }
 
     if (Array.isArray(masterList)) {
       masterList.forEach(item => {
-        const rawGroup = String(item.group || item.subgrpName || 'Other').trim();
+        const rawGroup = String(item.group || item.subgrpName || '').trim();
         const key = toGroupKey(rawGroup);
+        if (!key || key === 'other') return;
         const subName = String(item.subgrpName || '').trim();
         const unit = item.unit || (String(item.groupUnit || '').toLowerCase() === 'ltr' ? 'L' : 'Kg');
         const isUsage = subName.toLowerCase() === 'surplus';
@@ -220,27 +242,52 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           };
         }
 
-        const factor = (item.groupValue !== undefined && item.groupValue !== null)
-          ? Number(item.groupValue)
-          : (Number(item.packSizeMultiplier) || 1.0);
+        const targetGroup = result[key];
+        if (!targetGroup.groupName) targetGroup.groupName = rawGroup;
+        if (!targetGroup.subgrpName && subName) targetGroup.subgrpName = subName;
+        if (!targetGroup.unit) targetGroup.unit = unit;
+        if (targetGroup.isUsage === undefined) targetGroup.isUsage = isUsage;
 
-        result[key].products.push({
-          code: item.productCode,
-          name: item.productName,
-          packSize: factor,
-          obPack: 0,
-          obConverted: 0,
-          prodNetPack: 0,
-          prodNetConverted: 0,
-          invQtyPack: 0,
-          invQtyConverted: 0,
-          cbPack: 0,
-          cbConverted: 0
-        });
+        const hasLegacySummaryOnly = !Array.isArray(targetGroup.products) && (
+          Number(targetGroup.totalOB || 0) !== 0 ||
+          Number(targetGroup.totalNetProd || 0) !== 0 ||
+          Number(targetGroup.totalInvQty || 0) !== 0 ||
+          Number(targetGroup.totalCB || 0) !== 0
+        );
+
+        if (!hasLegacySummaryOnly) {
+          if (!Array.isArray(targetGroup.products)) {
+            targetGroup.products = [];
+          }
+          const codeNum = Number(item.productCode);
+          const alreadyExists = targetGroup.products.some(p => Number(p.code) === codeNum);
+          if (!alreadyExists) {
+            const factor = (item.groupValue !== undefined && item.groupValue !== null)
+              ? Number(item.groupValue)
+              : (Number(item.packSizeMultiplier) || 1.0);
+
+            targetGroup.products.push({
+              code: codeNum,
+              name: item.productName,
+              packSize: factor,
+              obPack: 0,
+              obConverted: 0,
+              prodNetPack: 0,
+              prodNetConverted: 0,
+              invQtyPack: 0,
+              invQtyConverted: 0,
+              cbPack: 0,
+              cbConverted: 0
+            });
+          }
+        }
       });
     }
     return result;
   };
+
+  // Build editable product groups dynamically from DB-loaded product master list
+  const buildDefaultProductGroups = (masterList) => mergeMasterProductsIntoGroups({}, masterList);
 
   // Field change handler for product varieties in Automatically Fetched Data section
   const handleProductFieldChange = (groupKey, productIndex, field, value) => {
@@ -342,8 +389,9 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         setIsExtracting(false);
         if (result.success && result.data) {
           const d = result.data;
-          setMbsProductGroups(d.mbsProductGroups);
-          const groupCount = Object.keys(d.mbsProductGroups || {}).length;
+          const mergedGroups = mergeMasterProductsIntoGroups(d.mbsProductGroups, productMasterList);
+          setMbsProductGroups(mergedGroups);
+          const groupCount = Object.keys(mergedGroups || {}).length;
           setUploadProgress([
             '✅ MBS Product Report processed successfully!',
             `✅ Consolidated ${groupCount} Product Group(s) from database mappings.`,
@@ -482,6 +530,12 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           ? calculateGroupValueFrontend(subCode, codeNum, baseVal, newProduct.groupUnit)
           : Number(newProduct.groupValue);
 
+        const resolvedGroup = (newProduct.group || resolvedSubName).trim();
+        if (!resolvedGroup || resolvedGroup.toLowerCase() === 'other') {
+          setMasterFormError('Please enter a valid Dashboard Group name ("Other" is not allowed).');
+          return;
+        }
+
         const payload = {
           productCode: codeNum,
           productName: newProduct.productName.trim(),
@@ -494,7 +548,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupNos: Number(newProduct.groupNos) || 1,
           groupValue: calculatedValue,
           packSizeMultiplier: calculatedValue,
-          group: (newProduct.group || resolvedSubName || 'Other').trim(),
+          group: resolvedGroup,
           unit: (newProduct.groupUnit === 'ltr' || newProduct.groupUnit === 'l') ? 'L' : 'Kg'
         };
 
@@ -525,6 +579,17 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
 
         const origCode = Number(editingItem.originalProductCode ?? editingItem.productCode);
         const codeNum = Number(editingItem.productCode);
+        if (!Number.isFinite(codeNum)) {
+          setMasterFormError('Valid numeric Product Code is required.');
+          return;
+        }
+        if (codeNum !== origCode) {
+          const dup = productMasterList.find(p => Number(p.productCode) === codeNum);
+          if (dup) {
+            setMasterFormError(`Product Code ${codeNum} already exists (${dup.productName}). Duplicate product codes are not allowed.`);
+            return;
+          }
+        }
         const subCode = Number(editingItem.subgrpCode) || 1;
         const baseVal = Number(editingItem.baseVal !== undefined ? editingItem.baseVal : editingItem.groupValue);
 
@@ -534,6 +599,12 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         }
 
         const resolvedSubName = (editingItem.subgrpName || '').trim() || `Subgroup ${subCode}`;
+        const resolvedGroup = (editingItem.group || resolvedSubName).trim();
+        if (!resolvedGroup || resolvedGroup.toLowerCase() === 'other') {
+          setMasterFormError('Please enter a valid Dashboard Group name ("Other" is not allowed).');
+          return;
+        }
+
         const payload = {
           ...editingItem,
           productCode: codeNum,
@@ -543,7 +614,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           groupNos: Number(editingItem.groupNos) || 1,
           groupValue: calcVal,
           packSizeMultiplier: calcVal,
-          group: (editingItem.group || resolvedSubName || 'Other').trim(),
+          group: resolvedGroup,
           unit: (editingItem.groupUnit === 'ltr' || editingItem.groupUnit === 'l') ? 'L' : 'Kg'
         };
 
@@ -882,7 +953,9 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                 <div className="card-body p-3 overflow-auto flex-grow-1">
                   {mbsProductGroups ? (
                     <div className="d-flex flex-column gap-4">
-                      {Object.entries(mbsProductGroups).map(([gKey, gVal]) => {
+                      {Object.entries(mbsProductGroups)
+                        .filter(([gKey, gVal]) => gVal && gKey !== 'other' && String(gVal.groupName || '').trim().toLowerCase() !== 'other')
+                        .map(([gKey, gVal]) => {
                         const formatGroupTitle = () => {
                           if (gVal?.subgrpName && String(gVal.subgrpName).toLowerCase() === 'surplus') {
                             return `${gVal.subgrpName} Group (${gVal.groupName || 'Skimmed Milk Powder'})`;

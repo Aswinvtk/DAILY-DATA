@@ -104,7 +104,9 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   const gheeProd = Number(gheeGroup.totalNetProd || 0);
   const gheeSale = Number(gheeGroup.totalInvQty || 0);
 
-  const hasAnyGroupActivity = Object.values(groups).some(g =>
+  const hasAnyGroupActivity = Object.entries(groups).some(([key, g]) =>
+    key !== 'other' &&
+    String(g?.groupName || '').trim().toLowerCase() !== 'other' &&
     g && (
       Number(g.totalOB || 0) !== 0 ||
       Number(g.totalNetProd || 0) !== 0 ||
@@ -172,12 +174,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   const productsList = Object.entries(groups)
     .filter(([key, grp]) => {
       if (!grp || detailCardKeys.has(key)) return false;
-      // Omit empty catch-all "other" bucket if it has no products or activity
-      if (key === 'other') {
-        const hasActivity = Number(grp.totalOB || 0) !== 0 || Number(grp.totalNetProd || 0) !== 0 || Number(grp.totalInvQty || 0) !== 0 || Number(grp.totalCB || 0) !== 0;
-        const hasProducts = Array.isArray(grp.products) && grp.products.length > 0;
-        return hasActivity || hasProducts;
-      }
+      if (key === 'other' || String(grp.groupName || '').trim().toLowerCase() === 'other') return false;
       return true;
     })
     .map(([key, grp]) => {

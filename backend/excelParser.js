@@ -131,6 +131,10 @@ export function parseMBSReport(buffer, productMasterMap) {
         : (rawPackMult > 0 ? rawPackMult : 1.0);
 
       const { groupKey, groupName, subgrpName, unit, isUsage } = resolveGroupMeta(masterInfo);
+      if (!groupKey || groupKey === 'other') {
+        unmappedProducts.push({ code: pCode, name: pName || masterInfo.productName, ob: obPack, prodNet: prodNetPack, invQty: invQtyPack, cb: cbPack });
+        continue;
+      }
 
       if (!productGroups[groupKey]) {
         productGroups[groupKey] = {
