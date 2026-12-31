@@ -14,7 +14,8 @@ const ProductMasterSchema = new mongoose.Schema({
   group: { type: String, required: true, default: 'General' },
   unit: { type: String, required: true, default: 'Kg' },
   packSizeMultiplier: { type: Number, required: true, default: 1.0 },
-  showInIssueStockSection: { type: Boolean, default: false }
+  showInIssueStockSection: { type: Boolean, default: false },
+  issueSectionInflowLabel: { type: String, default: '' }
 }, { timestamps: true });
 
 export const ProductMaster = mongoose.model('ProductMaster', ProductMasterSchema);
@@ -50,6 +51,7 @@ export function resolveGroupMeta(masterInfo) {
   const unit = masterInfo?.unit || (String(masterInfo?.groupUnit || '').toLowerCase() === 'ltr' ? 'L' : 'Kg');
   const isUsage = subName.toLowerCase() === 'surplus';
   const showInIssueStockSection = Boolean(masterInfo?.showInIssueStockSection);
+  const inflowLabel = String(masterInfo?.issueSectionInflowLabel || '').trim() || 'Receipt';
 
   return {
     groupKey,
@@ -57,7 +59,8 @@ export function resolveGroupMeta(masterInfo) {
     subgrpName: subName,
     unit,
     isUsage,
-    showInIssueStockSection
+    showInIssueStockSection,
+    inflowLabel
   };
 }
 
@@ -109,13 +112,17 @@ export async function getProductMasterMap() {
 export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = []) {
   const merged = {};
 
-  // Track group-level display flag from current ProductMaster records
+  // Track group-level display flag and inflow label from current ProductMaster records
   const groupSectionFlags = new Map();
+  const groupInflowLabels = new Map();
   for (const item of masterItems) {
     const meta = resolveGroupMeta(item);
     if (!meta.groupKey || meta.groupKey === 'other') continue;
     if (meta.showInIssueStockSection) {
       groupSectionFlags.set(meta.groupKey, true);
+      if (!groupInflowLabels.has(meta.groupKey) || meta.inflowLabel !== 'Receipt') {
+        groupInflowLabels.set(meta.groupKey, meta.inflowLabel);
+      }
     } else if (!groupSectionFlags.has(meta.groupKey)) {
       groupSectionFlags.set(meta.groupKey, false);
     }
@@ -132,6 +139,7 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
       showInIssueStockSection: groupSectionFlags.has(k)
         ? groupSectionFlags.get(k)
         : Boolean(grp.showInIssueStockSection),
+      inflowLabel: groupInflowLabels.get(k) || grp.inflowLabel || 'Receipt',
       products: Array.isArray(grp.products)
         ? grp.products.map(p => ({
             ...p,
@@ -143,7 +151,7 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
   }
 
   for (const item of masterItems) {
-    const { groupKey, groupName, subgrpName, unit, isUsage, showInIssueStockSection } = resolveGroupMeta(item);
+    const { groupKey, groupName, subgrpName, unit, isUsage, showInIssueStockSection, inflowLabel } = resolveGroupMeta(item);
     if (!groupKey || groupKey === 'other') continue;
 
     const rawGroupVal = Number(item.groupValue);
@@ -164,6 +172,7 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
         subgrpName,
         isUsage,
         showInIssueStockSection,
+        inflowLabel,
         products: []
       };
     }
@@ -171,10 +180,15 @@ export function mergeProductMasterIntoGroups(existingGroups = {}, masterItems = 
     const targetGroup = merged[groupKey];
     if (!targetGroup.groupName) targetGroup.groupName = groupName;
     if (!targetGroup.subgrpName && subgrpName) targetGroup.subgrpName = subgrpName;
-    if (!targetGroup.unit) targetGroup.unit = unit;
+    if (unit) targetGroup.unit = unit;
     if (targetGroup.isUsage === undefined) targetGroup.isUsage = isUsage;
     if (targetGroup.totalIssue === undefined) targetGroup.totalIssue = 0;
     targetGroup.showInIssueStockSection = Boolean(targetGroup.showInIssueStockSection || showInIssueStockSection);
+    if (groupInflowLabels.has(groupKey)) {
+      targetGroup.inflowLabel = groupInflowLabels.get(groupKey);
+    } else if (!targetGroup.inflowLabel) {
+      targetGroup.inflowLabel = inflowLabel;
+    }
 
     const hasLegacySummaryOnly = !Array.isArray(targetGroup.products) && (
       Number(targetGroup.totalOB || 0) !== 0 ||

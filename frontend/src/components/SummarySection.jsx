@@ -96,13 +96,13 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
   const gheeGroup = groups.ghee || { totalOB: 0, totalNetProd: 0, totalInvQty: data?.gheeNetSale || 0, totalCB: 0 };
 
   const milkProd = Number(milkGroup.totalNetProd || 0);
-  const milkSale = Number(milkGroup.totalInvQty || 0);
+  const milkSale = Number(milkGroup.totalInvQty || data?.milkSale?.total || 0);
 
   const curdProd = Number(curdGroup.totalNetProd || 0);
-  const curdSale = Number(curdGroup.totalInvQty || 0);
+  const curdSale = Number(curdGroup.totalInvQty || data?.curdSale?.total || 0);
 
   const gheeProd = Number(gheeGroup.totalNetProd || 0);
-  const gheeSale = Number(gheeGroup.totalInvQty || 0);
+  const gheeSale = Number(gheeGroup.totalInvQty || data?.gheeNetSale || 0);
 
   const hasAnyGroupActivity = Object.entries(groups).some(([key, g]) =>
     key !== 'other' &&
@@ -152,6 +152,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
         key: meta.groupKey,
         name: meta.groupName || formatGroupLabel(meta.groupKey, null),
         unit: meta.unit || 'Kg',
+        inflowLabel: meta.inflowLabel || groups[meta.groupKey]?.inflowLabel || 'Receipt',
         group: groups[meta.groupKey] || null
       });
     }
@@ -165,6 +166,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
         key,
         name: formatGroupLabel(key, grp),
         unit: grp.unit || 'Kg',
+        inflowLabel: grp.inflowLabel || 'Receipt',
         group: grp
       });
     }
@@ -189,6 +191,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
     return {
       ...card,
       ob,
+      receipt,
       issue,
       cb,
       hasEntry
@@ -197,7 +200,7 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
 
   const renderIssueStockSection = (staggerClass = 'milma-stagger-10') => {
     if (issueStockCards.length === 0) return null;
-    const sectionTitle = 'SMP & Condensed Milk Details';
+    const sectionTitle = `${issueStockCards.map(c => c.name).join(' & ')} stock`;
     const unitsList = [...new Set(issueStockCards.map(c => c.unit || 'Kg'))].join(' / ');
     const formattedReportDate = formatDDMMYYYY(selectedDate) || selectedDate;
 
@@ -212,8 +215,8 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
 
         <div className="milma-issue-cards-grid">
           {issueStockCards.map((card, idx) => (
-            <div key={card.key} className="milma-issue-card">
-              <h3 className={`milma-issue-card-title milma-title-underline ${idx % 2 === 0 ? 'milma-title-underline-milk' : 'milma-title-underline-ghee'}`}>
+            <div key={card.key} className="milma-card milma-detail-card milma-issue-card">
+              <h3 className={`milma-card-title milma-issue-card-title milma-title-underline ${idx % 2 === 0 ? 'milma-title-underline-milk' : 'milma-title-underline-ghee'}`}>
                 {card.name}
               </h3>
 
@@ -226,8 +229,14 @@ const SummarySection = ({ data, selectedDate, onOpenDataEntry }) => {
                     </div>
                   </div>
                   <div className="milma-issue-metric">
+                    <span className="milma-issue-metric-lbl">{card.inflowLabel || 'Receipt'}</span>
+                    <div className={`milma-issue-metric-val ${card.receipt < 0 ? 'milma-val-negative' : 'milma-val-prod'}`}>
+                      <AnimatedNumber value={card.receipt} maxDecimals={1} />
+                    </div>
+                  </div>
+                  <div className="milma-issue-metric">
                     <span className="milma-issue-metric-lbl">Issue</span>
-                    <div className="milma-issue-metric-val milma-val-sale">
+                    <div className={`milma-issue-metric-val milma-val-sale`}>
                       <AnimatedNumber value={card.issue} maxDecimals={1} />
                     </div>
                   </div>

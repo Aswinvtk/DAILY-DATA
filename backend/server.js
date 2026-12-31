@@ -87,8 +87,11 @@ function buildIssueSectionGroups(masterItems = []) {
         groupName: meta.groupName,
         subgrpName: meta.subgrpName,
         unit: meta.unit || 'Kg',
+        inflowLabel: meta.inflowLabel || 'Receipt',
         subgrpCode: Number(item.subgrpCode) || 999
       });
+    } else if (meta.inflowLabel && meta.inflowLabel !== 'Receipt') {
+      seen.get(meta.groupKey).inflowLabel = meta.inflowLabel;
     }
   }
   return Array.from(seen.values()).sort((a, b) => a.subgrpCode - b.subgrpCode);
@@ -173,7 +176,8 @@ function buildProductMasterFields(body) {
     group: dashGroup,
     unit: unit || (gUnit === 'ltr' || gUnit === 'l' ? 'L' : 'Kg'),
     packSizeMultiplier: finalGroupValue,
-    showInIssueStockSection: Boolean(body.showInIssueStockSection)
+    showInIssueStockSection: Boolean(body.showInIssueStockSection),
+    issueSectionInflowLabel: String(body.issueSectionInflowLabel || '').trim()
   };
 }
 

@@ -51,7 +51,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
     baseVal: 1,
     groupValue: 1,
     autoCalculateSku: false,
-    showInIssueStockSection: false
+    showInIssueStockSection: false,
+    issueSectionInflowLabel: 'Receipt'
   });
 
   useEffect(() => {
@@ -211,6 +212,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
   const mergeMasterProductsIntoGroups = (existingGroups, masterList) => {
     const result = {};
     const groupSectionFlags = new Map();
+    const groupInflowLabels = new Map();
 
     if (Array.isArray(masterList)) {
       masterList.forEach(item => {
@@ -219,6 +221,10 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         if (!key || key === 'other') return;
         if (item.showInIssueStockSection) {
           groupSectionFlags.set(key, true);
+          const lbl = String(item.issueSectionInflowLabel || '').trim() || 'Receipt';
+          if (!groupInflowLabels.has(key) || lbl !== 'Receipt') {
+            groupInflowLabels.set(key, lbl);
+          }
         } else if (!groupSectionFlags.has(key)) {
           groupSectionFlags.set(key, false);
         }
@@ -235,6 +241,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         showInIssueStockSection: groupSectionFlags.has(k)
           ? groupSectionFlags.get(k)
           : Boolean(grp.showInIssueStockSection),
+        inflowLabel: groupInflowLabels.get(k) || grp.inflowLabel || 'Receipt',
         products: Array.isArray(grp.products)
           ? grp.products.map(p => ({
               ...p,
@@ -254,6 +261,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         const unit = item.unit || (String(item.groupUnit || '').toLowerCase() === 'ltr' ? 'L' : 'Kg');
         const isUsage = subName.toLowerCase() === 'surplus';
         const showInIssueStockSection = Boolean(item.showInIssueStockSection);
+        const inflowLabel = String(item.issueSectionInflowLabel || '').trim() || 'Receipt';
 
         if (!result[key]) {
           result[key] = {
@@ -267,6 +275,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
             subgrpName: subName,
             isUsage,
             showInIssueStockSection,
+            inflowLabel,
             products: []
           };
         }
@@ -274,10 +283,15 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
         const targetGroup = result[key];
         if (!targetGroup.groupName) targetGroup.groupName = rawGroup;
         if (!targetGroup.subgrpName && subName) targetGroup.subgrpName = subName;
-        if (!targetGroup.unit) targetGroup.unit = unit;
+        if (unit) targetGroup.unit = unit;
         if (targetGroup.isUsage === undefined) targetGroup.isUsage = isUsage;
         if (targetGroup.totalIssue === undefined) targetGroup.totalIssue = 0;
         targetGroup.showInIssueStockSection = Boolean(targetGroup.showInIssueStockSection || showInIssueStockSection);
+        if (groupInflowLabels.has(key)) {
+          targetGroup.inflowLabel = groupInflowLabels.get(key);
+        } else if (!targetGroup.inflowLabel) {
+          targetGroup.inflowLabel = inflowLabel;
+        }
 
         const hasLegacySummaryOnly = !Array.isArray(targetGroup.products) && (
           Number(targetGroup.totalOB || 0) !== 0 ||
@@ -544,7 +558,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           baseVal: 1,
           groupValue: 1,
           autoCalculateSku: false,
-          showInIssueStockSection: false
+          showInIssueStockSection: false,
+          issueSectionInflowLabel: 'Receipt'
         });
         setIsAddingProduct(true);
       };
@@ -594,7 +609,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           packSizeMultiplier: calculatedValue,
           group: resolvedGroup,
           unit: (newProduct.groupUnit === 'ltr' || newProduct.groupUnit === 'l') ? 'L' : 'Kg',
-          showInIssueStockSection: Boolean(newProduct.showInIssueStockSection)
+          showInIssueStockSection: Boolean(newProduct.showInIssueStockSection),
+          issueSectionInflowLabel: newProduct.showInIssueStockSection ? (newProduct.issueSectionInflowLabel || 'Receipt') : ''
         };
 
         try {
@@ -661,7 +677,8 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
           packSizeMultiplier: calcVal,
           group: resolvedGroup,
           unit: (editingItem.groupUnit === 'ltr' || editingItem.groupUnit === 'l') ? 'L' : 'Kg',
-          showInIssueStockSection: Boolean(editingItem.showInIssueStockSection)
+          showInIssueStockSection: Boolean(editingItem.showInIssueStockSection),
+          issueSectionInflowLabel: editingItem.showInIssueStockSection ? (editingItem.issueSectionInflowLabel || 'Receipt') : ''
         };
 
         try {
@@ -1004,7 +1021,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                         .map(([gKey, gVal]) => {
                         const formatGroupTitle = () => {
                           if (gVal?.subgrpName && String(gVal.subgrpName).toLowerCase() === 'surplus') {
-                            return `${gVal.subgrpName} Group (${gVal.groupName || 'Skimmed Milk Powder'})`;
+                            return `${gVal.subgrpName} Group (${gVal.groupName || gKey})`;
                           }
                           if (gVal?.groupName) return `${gVal.groupName} Group`;
                           const readable = gKey.length <= 3
@@ -1014,6 +1031,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                         };
                         const groupTitle = formatGroupTitle();
                         const isIssueStockGroup = Boolean(gVal?.showInIssueStockSection);
+                        const issueInflowLabel = gVal?.inflowLabel || 'Receipt';
                         const isUsageGroup = Boolean(gVal?.isUsage) || String(gVal?.subgrpName || '').toLowerCase() === 'surplus';
 
                         // Calculate total excel packs for summary display
@@ -1093,7 +1111,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                           {/* Production / Receipt Row */}
                                           <tr>
                                             <td className="fw-bold text-uppercase" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
-                                              {isIssueStockGroup ? 'RECEIPT' : (isUsageGroup ? 'PRODUCTION (USAGE)' : 'PRODUCTION')}
+                                              {isIssueStockGroup ? issueInflowLabel.toUpperCase() : (isUsageGroup ? 'PRODUCTION (USAGE)' : 'PRODUCTION')}
                                             </td>
                                             <td style={{ borderBottom: `1px solid ${t.tableBorder}`, padding: '4px 8px' }}>
                                               <input
@@ -1191,7 +1209,7 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                                     </tr>
                                     <tr>
                                       <td className="fw-bold" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>
-                                        {isIssueStockGroup ? 'Total Receipt' : 'Total Production'}
+                                        {isIssueStockGroup ? `Total ${issueInflowLabel}` : 'Total Production'}
                                       </td>
                                       <td className="text-end" style={{ color: t.headerText, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{totalProdPacks.toLocaleString()} Packs</td>
                                       <td className="fw-bold text-end" style={{ fontSize: '0.86rem', color: t.numValue, borderBottom: `1px solid ${t.tableBorder}`, padding: '6px 8px' }}>{Number(gVal.totalNetProd || 0).toLocaleString()} {gVal.unit}</td>
@@ -1565,6 +1583,20 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                             Show in Bottom Stock Section (OB / Issue / CB cards)
                           </label>
                         </div>
+                        {newProduct.showInIssueStockSection && (
+                          <div className="d-flex align-items-center gap-1">
+                            <span style={{ fontSize: '0.72rem', color: t.labelText }}>Inflow Label:</span>
+                            <select
+                              value={newProduct.issueSectionInflowLabel || 'Receipt'}
+                              onChange={e => setNewProduct({ ...newProduct, issueSectionInflowLabel: e.target.value })}
+                              className="form-select form-select-sm"
+                              style={{ width: 'auto', fontSize: '0.72rem', background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
+                            >
+                              <option value="Receipt">Receipt</option>
+                              <option value="Production">Production</option>
+                            </select>
+                          </div>
+                        )}
                       </div>
                       <div className="d-flex align-items-center gap-3">
                         <span className="small" style={{ color: t.headerText }}>
@@ -1656,6 +1688,20 @@ const ReportEntry = ({ selectedDate, onBackToDashboard, onSave, fetchReportData,
                           Show in Bottom Stock Section (OB / Issue / CB cards; removes from main Products table)
                         </label>
                       </div>
+                      {editingItem.showInIssueStockSection && (
+                        <div className="d-flex align-items-center gap-1">
+                          <span style={{ fontSize: '0.72rem', color: t.labelText }}>Inflow Label:</span>
+                          <select
+                            value={editingItem.issueSectionInflowLabel || 'Receipt'}
+                            onChange={e => setEditingItem({ ...editingItem, issueSectionInflowLabel: e.target.value })}
+                            className="form-select form-select-sm"
+                            style={{ width: 'auto', fontSize: '0.72rem', background: t.inputBg, color: t.inputText, border: `1px solid ${t.inputBorder}` }}
+                          >
+                            <option value="Receipt">Receipt</option>
+                            <option value="Production">Production</option>
+                          </select>
+                        </div>
+                      )}
                       <div className="d-flex justify-content-end gap-2">
                         <button type="button" className="btn btn-sm" onClick={() => { setEditingItem(null); setMasterFormError(''); }} style={{ background: t.pillBg, border: `1px solid ${t.cardBorder}`, color: t.headerText }}>Cancel</button>
                         <button type="submit" className="btn btn-sm fw-bold" style={{ background: t.btnPrimaryBg, color: '#ffffff', border: 'none', borderRadius: '6px' }}>Update Mapping</button>

@@ -1288,7 +1288,7 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--milma-bg);
-  padding: 0.35rem 1rem 3.3rem 1rem;
+  padding: 0.25rem 1rem 2.85rem 1rem;
   box-sizing: border-box;
   font-family: var(--font-sans);
 }
@@ -1440,9 +1440,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.2rem;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.55rem;
   width: 100%;
   max-width: none;
 }
@@ -1455,7 +1455,7 @@ body {
 }
 
 .milma-logo {
-  height: 2.8rem;
+  height: 2.3rem;
   width: auto;
   object-fit: contain;
 }
@@ -1466,7 +1466,7 @@ body {
 }
 
 .milma-header-title {
-  font-size: 2rem;
+  font-size: 1.7rem;
   font-weight: 800;
   color: var(--milma-text-primary);
   margin: 0;
@@ -1475,9 +1475,9 @@ body {
 }
 
 .milma-header-subtitle {
-  font-size: 1.05rem;
+  font-size: 0.92rem;
   color: var(--milma-text-muted);
-  margin: 0.1rem 0 0 0;
+  margin: 0.05rem 0 0 0;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -1630,7 +1630,7 @@ body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.6rem;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.25rem;
   width: 100%;
   max-width: none;
 }
@@ -1639,7 +1639,7 @@ body {
   background: var(--milma-card-bg);
   border: 1px solid var(--milma-card-border);
   border-radius: var(--milma-border-radius);
-  padding: 0.45rem 0.75rem;
+  padding: 0.32rem 0.7rem;
   display: flex;
   flex-direction: column;
   box-shadow: var(--milma-card-shadow);
@@ -1701,12 +1701,12 @@ body {
 }
 
 .milma-kpi-value {
-  font-size: 2.7rem;
+  font-size: 2.25rem;
   font-weight: 800;
   color: var(--milma-text-primary);
   letter-spacing: -0.03em;
   line-height: 1;
-  margin-bottom: 0.15rem;
+  margin-bottom: 0.1rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1786,7 +1786,7 @@ body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.6rem;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.25rem;
   align-items: stretch;
   width: 100%;
   max-width: none;
@@ -1796,7 +1796,7 @@ body {
   background: var(--milma-card-bg);
   border: 1px solid var(--milma-card-border);
   border-radius: var(--milma-border-radius);
-  padding: 0.45rem 0.75rem;
+  padding: 0.32rem 0.7rem;
   box-shadow: var(--milma-card-shadow);
   display: flex;
   flex-direction: column;
@@ -1805,17 +1805,17 @@ body {
 }
 
 .milma-card-title {
-  font-size: 1.3rem;
+  font-size: 1.15rem;
   font-weight: 800;
   color: var(--milma-text-primary);
-  margin: 0 0 0.25rem 0;
+  margin: 0 0 0.15rem 0;
   letter-spacing: -0.02em;
 }
 
 /* Card titles of Milk / Curd / Ghee details have a coloured underline */
 .milma-title-underline {
   position: relative;
-  padding-bottom: 0.28rem;
+  padding-bottom: 0.18rem;
   display: inline-block;
 }
 
@@ -1853,8 +1853,8 @@ body {
   display: flex;
   align-items: baseline;
   gap: 0.45rem;
-  margin-top: 0.2rem;
-  margin-bottom: 0.75rem;
+  margin-top: 0.1rem;
+  margin-bottom: 0.4rem;
 }
 
 .milma-source-total-num {
@@ -1880,7 +1880,7 @@ body {
   border-radius: 999px;
   overflow: hidden;
   background: var(--milma-track-bg);
-  margin-bottom: 1.1rem;
+  margin-bottom: 0.55rem;
 }
 
 .milma-source-bar-fill {
@@ -1903,7 +1903,7 @@ body {
 .milma-source-rows {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.4rem;
   margin-top: auto;
 }
 
@@ -1980,21 +1980,21 @@ body {
 }
 
 .milma-detail-metric {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.15rem;
 }
 
 .milma-detail-metric-label {
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 700;
   color: var(--milma-text-muted);
   display: block;
-  margin-bottom: 0.05rem;
-  line-height: 1.2;
+  margin-bottom: 0.02rem;
+  line-height: 1.15;
   letter-spacing: -0.01em;
 }
 
 .milma-metric-huge {
-  font-size: 2.15rem;
+  font-size: 1.85rem;
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -2002,7 +2002,7 @@ body {
 }
 
 .milma-metric-unit {
-  font-size: 1.1rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--milma-text-subtle);
   margin-left: 0.25rem;
@@ -2013,7 +2013,7 @@ body {
   justify-content: space-between;
   align-items: flex-end;
   margin-top: auto;
-  padding-top: 0.25rem;
+  padding-top: 0.15rem;
   border-top: 1px solid var(--milma-card-border);
 }
 
@@ -2023,18 +2023,18 @@ body {
 }
 
 .milma-balance-lbl {
-  font-size: 1rem;
+  font-size: 0.9rem;
   color: var(--milma-text-muted);
   font-weight: 600;
-  margin-bottom: 0.05rem;
-  line-height: 1.2;
+  margin-bottom: 0.02rem;
+  line-height: 1.15;
 }
 
 .milma-balance-num {
   font-weight: 800;
-  font-size: 1.3rem;
+  font-size: 1.15rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 /* --------------------------------------------------------- */
@@ -2153,18 +2153,18 @@ body {
 }
 
 .milma-products-table tbody td {
-  padding: 0.2rem 0.5rem;
+  padding: 0.12rem 0.5rem;
 }
 
 .milma-td-name {
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   font-weight: 700;
   color: var(--milma-text-primary);
   letter-spacing: -0.01em;
 }
 
 .milma-td-num {
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -2198,8 +2198,8 @@ body {
 /* ========================================================= */
 .milma-issue-section-card {
   width: 100%;
-  margin-top: 0.35rem;
-  padding: 0.6rem 0.85rem;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.75rem;
 }
 
 .milma-issue-section-header {
@@ -2207,12 +2207,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.28rem;
   flex-wrap: wrap;
 }
 
 .milma-issue-section-meta {
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--milma-text-muted);
 }
@@ -2220,22 +2220,17 @@ body {
 .milma-issue-cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 0.75rem;
+  gap: 0.65rem;
   width: 100%;
 }
 
 .milma-issue-card {
-  background: var(--milma-card-bg);
-  border: 1px solid var(--milma-card-border);
-  border-radius: var(--milma-border-radius);
-  padding: 0.6rem 0.9rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  padding: 0.35rem 0.8rem;
+  gap: 0.25rem;
 }
 
 .milma-issue-card-title {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   font-weight: 800;
   color: var(--milma-text-primary);
   margin: 0;
@@ -2245,26 +2240,26 @@ body {
 
 .milma-issue-metrics-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
   align-items: end;
 }
 
 .milma-issue-metric {
   display: flex;
   flex-direction: column;
-  gap: 0.12rem;
+  gap: 0.06rem;
 }
 
 .milma-issue-metric-lbl {
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--milma-text-muted);
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .milma-issue-metric-val {
-  font-size: 1.75rem;
+  font-size: 1.45rem;
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.02em;
@@ -2358,7 +2353,7 @@ body {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 3.2rem;
+  height: 2.65rem;
   background: var(--milma-card-bg);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--milma-card-border);

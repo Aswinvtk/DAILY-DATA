@@ -24,6 +24,8 @@ const MbsProductVarietySchema = new mongoose.Schema({
   obConverted: Number,
   prodNetPack: Number,
   prodNetConverted: Number,
+  issuePack: Number,
+  issueConverted: Number,
   invQtyPack: Number,
   invQtyConverted: Number,
   cbPack: Number,
@@ -33,9 +35,11 @@ const MbsProductVarietySchema = new mongoose.Schema({
 const createMbsGroupFields = (defaultUnit = 'Kg') => ({
   totalOB: { type: Number, default: 0 },
   totalNetProd: { type: Number, default: 0 },
+  totalIssue: { type: Number, default: 0 },
   totalInvQty: { type: Number, default: 0 },
   totalCB: { type: Number, default: 0 },
   unit: { type: String, default: defaultUnit },
+  showInIssueStockSection: { type: Boolean, default: false },
   products: [MbsProductVarietySchema]
 });
 

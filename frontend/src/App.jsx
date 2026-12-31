@@ -246,7 +246,7 @@ function App() {
         <ReportEntry
           theme={theme}
           selectedDate={selectedDate}
-          onBackToDashboard={() => { setView('dashboard'); fetchData(selectedDate); }}
+          onBackToDashboard={handleBackToDashboard}
           onSave={handleSaveData}
           fetchReportData={handleFetchReportData}
           initialShowMasterModal={showProductMappingModal}

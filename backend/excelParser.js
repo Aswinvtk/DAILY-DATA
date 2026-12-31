@@ -36,6 +36,7 @@ export function parseMBSReport(buffer, productMasterMap) {
   let issuedForStartCol = -1;
   let directIssuedCol = -1;
 
+  let usedParentIssuedSpan = false;
   for (let i = 0; i < Math.min(15, rawRows.length); i++) {
     const row = rawRows[i];
     if (!row || !Array.isArray(row)) continue;
@@ -58,7 +59,7 @@ export function parseMBSReport(buffer, productMasterMap) {
         prodNetColIdx = j;
       } else if (cell.includes('invoiced') || cell === 'inv qty') {
         invQtyColIdx = j;
-      } else if ((cell.includes('issued for') || cell === 'issue') && j > invQtyColIdx) {
+      } else if ((cell.includes('issued for') || cell === 'issue' || cell === 'issued' || cell === 'issued qty') && foundOB && j > obColIdx) {
         directIssuedCol = j;
       } else if (cell === 'others' && j > 10) {
         othersColIdx = j;
@@ -77,6 +78,7 @@ export function parseMBSReport(buffer, productMasterMap) {
           const pCell = String(parentRow[j] || '').toLowerCase().trim();
           if (pCell.includes('issued for')) {
             issuedForStartCol = j;
+            usedParentIssuedSpan = true;
             break;
           }
         }
@@ -102,7 +104,9 @@ export function parseMBSReport(buffer, productMasterMap) {
   if (issuedForStartCol === -1) issuedForStartCol = 13;
   const issuedForEndCol = othersColIdx > issuedForStartCol
     ? othersColIdx - 1
-    : Math.max(issuedForStartCol, cbColIdx - 1);
+    : (!usedParentIssuedSpan && directIssuedCol >= 0)
+      ? directIssuedCol
+      : Math.max(issuedForStartCol, cbColIdx - 1);
 
   const startRow = headerRowIdx >= 0 ? headerRowIdx + 1 : 5;
   const unmappedProducts = [];
@@ -122,7 +126,8 @@ export function parseMBSReport(buffer, productMasterMap) {
     const prodNetPack = parseNum(row[prodNetColIdx]);
     const invQtyPack = parseNum(row[invQtyColIdx]);
     const rawCbVal = cbColIdx < row.length ? row[cbColIdx] : '';
-    const hasExplicitCb = rawCbVal !== '' && rawCbVal !== null && rawCbVal !== undefined && !isNaN(parseNum(rawCbVal));
+    const rawCbStr = rawCbVal === null || rawCbVal === undefined ? '' : String(rawCbVal).replace(/,/g, '').trim();
+    const hasExplicitCb = rawCbStr !== '' && !isNaN(Number(rawCbStr));
     const cbPack = parseNum(rawCbVal);
 
     let issuedForPack = 0;
@@ -138,7 +143,7 @@ export function parseMBSReport(buffer, productMasterMap) {
         ? rawGroupVal
         : (rawPackMult > 0 ? rawPackMult : 1.0);
 
-      const { groupKey, groupName, subgrpName, unit, isUsage, showInIssueStockSection } = resolveGroupMeta(masterInfo);
+      const { groupKey, groupName, subgrpName, unit, isUsage, showInIssueStockSection, inflowLabel } = resolveGroupMeta(masterInfo);
       if (!groupKey || groupKey === 'other') {
         unmappedProducts.push({ code: pCode, name: pName || masterInfo.productName, ob: obPack, prodNet: prodNetPack, invQty: invQtyPack, cb: cbPack });
         continue;
@@ -156,6 +161,7 @@ export function parseMBSReport(buffer, productMasterMap) {
           subgrpName,
           isUsage,
           showInIssueStockSection,
+          inflowLabel,
           products: []
         };
       }
@@ -179,6 +185,11 @@ export function parseMBSReport(buffer, productMasterMap) {
       const validExcelName = (pName && isNaN(Number(pName))) ? pName : '';
       const targetGroup = productGroups[groupKey];
       targetGroup.showInIssueStockSection = Boolean(targetGroup.showInIssueStockSection || showInIssueStockSection);
+      if (inflowLabel && inflowLabel !== 'Receipt') {
+        targetGroup.inflowLabel = inflowLabel;
+      } else if (!targetGroup.inflowLabel) {
+        targetGroup.inflowLabel = inflowLabel;
+      }
 
       targetGroup.totalOB += obConverted;
       targetGroup.totalNetProd += prodNetConverted;
